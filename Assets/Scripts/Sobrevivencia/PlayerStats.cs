@@ -69,6 +69,8 @@ public class PlayerStats : MonoBehaviour
         new ItemConsumivel { itemId = "lata_feijao", nome = "LATA DE FEIJÃO", fome = 35f, sanidade = 2f },
         new ItemConsumivel { itemId = "biscoito", nome = "BISCOITO VELHO", fome = 15f },
         new ItemConsumivel { itemId = "carne_cozida", nome = "CARNE ASSADA", fome = 45f, vida = 5f },
+        new ItemConsumivel { itemId = "carne_mal", nome = "CARNE MAL PASSADA", fome = 35f, vida = 3f },
+        new ItemConsumivel { itemId = "carne_passada", nome = "CARNE PASSADA", fome = 45f, vida = 5f },
         new ItemConsumivel { itemId = "agua", nome = "GARRAFA D'ÁGUA", bebida = true, sede = 40f, stamina = 25f },
         new ItemConsumivel { itemId = "soda", nome = "SODA", bebida = true, sede = 20f, stamina = 50f, sanidade = 3f },
     };

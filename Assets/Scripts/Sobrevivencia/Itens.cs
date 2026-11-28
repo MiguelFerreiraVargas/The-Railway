@@ -22,7 +22,10 @@ public static class Itens
     {
         Add("lata_feijao", "Lata de feijão", 0.5f, Tipo.Comida, "Fome +35.");
         Add("biscoito", "Biscoito velho", 0.2f, Tipo.Comida, "Fome +15.");
-        Add("carne_crua", "Carne crua", 0.8f, Tipo.Comida, "Mata a fome, mas faz mal crua.");
+        Add("carne_crua", "Carne crua", 0.8f, Tipo.Comida, "Faz mal crua. Asse no fogo.");
+        Add("carne_mal", "Carne mal passada", 0.8f, Tipo.Comida, "Ainda rosada. Mata a fome.");
+        Add("carne_passada", "Carne passada", 0.8f, Tipo.Comida, "No ponto. Mata a fome e dá forças.");
+        Add("carne_queimada", "Carne queimada", 0.6f, Tipo.Outro, "Parece um carvão. Não dá pra comer.");
         Add("agua", "Garrafa d'água", 1.0f, Tipo.Bebida, "Sede +40, estamina +25.");
         Add("soda", "Soda", 0.4f, Tipo.Bebida, "Sede +20, estamina +50, acalma um pouco.");
         Add("fosforos", "Caixa de fósforos", 0.05f, Tipo.Material, "Para acender fogo.");

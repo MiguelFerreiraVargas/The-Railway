@@ -98,6 +98,9 @@ public static class SistemasBuilder
             log.AppendLine("câmera dos braços na câmera principal (camada FirstPerson)");
         }
 
+        // ---------------------------------------------------------------- fogueira para assar a carne
+        MontarFogueira(kit);
+
         // ---------------------------------------------------------------- lanterna e pilhas pelas casas
         var lanternaModelo = Camera.main != null ? Camera.main.transform.Find("Lantern") : null;
         var pilhaModelo = kit != null ? kit.transform.Find("Battery") : null;
@@ -666,6 +669,106 @@ public static class SistemasBuilder
                 && g.GetComponentsInChildren<Renderer>(true).Length > 0)
                 return g;
         return null;
+    }
+
+    // ================================================================== fogueira
+
+    private static void MontarFogueira(GameObject kit)
+    {
+        var velha = GameObject.Find("Fogueira");
+        if (velha != null) Object.DestroyImmediate(velha);
+
+        // perto da casa do começo, de lado (sem cair em cima da porta)
+        var dom = GameObject.Find("Dom");
+        var ter = Terrain.activeTerrain;
+        Vector3 basePos = dom != null ? dom.transform.position + dom.transform.right * 6f + dom.transform.forward * 3f : Vector3.zero;
+        float y = ter != null ? ter.SampleHeight(basePos) + ter.transform.position.y : basePos.y;
+
+        var raiz = new GameObject("Fogueira");
+        raiz.transform.position = new Vector3(basePos.x, y, basePos.z);
+        var fg = raiz.AddComponent<Fogueira>();
+        var col = raiz.AddComponent<BoxCollider>();
+        col.isTrigger = true; col.center = new Vector3(0f, 0.6f, 0f); col.size = new Vector3(1.6f, 1.2f, 1.6f);
+
+        // o fogo: o modelo de fogueira do kit (copiado; o original sai de vista)
+        var src = kit != null ? kit.transform.Find("bonfire")?.gameObject : null;
+        if (src != null)
+        {
+            var copia = Object.Instantiate(src, raiz.transform);
+            copia.name = "Fogo";
+            copia.transform.localPosition = Vector3.zero;
+            copia.transform.localRotation = Quaternion.identity;
+            copia.transform.localScale = src.transform.lossyScale;
+            copia.SetActive(true);
+            foreach (var c in copia.GetComponentsInChildren<Collider>(true)) Object.DestroyImmediate(c);
+            src.SetActive(false);
+            EditorUtility.SetDirty(src);
+            log.AppendLine("fogueira: modelo bonfire do kit");
+        }
+        else log.AppendLine("AVISO: fogueira do kit não achada (sem o modelo bonfire)");
+
+        // espeto atravessado sobre o fogo
+        var espeto = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+        espeto.name = "Espeto";
+        Object.DestroyImmediate(espeto.GetComponent<Collider>());
+        espeto.transform.SetParent(raiz.transform, false);
+        espeto.transform.localRotation = Quaternion.Euler(0f, 0f, 90f);
+        espeto.transform.localPosition = new Vector3(0f, 0.55f, 0f);
+        espeto.transform.localScale = new Vector3(0.025f, 0.6f, 0.025f);
+        espeto.GetComponent<Renderer>().sharedMaterial = MatFogueira("Espeto", new Color(0.22f, 0.18f, 0.14f), 0.1f);
+
+        // a carne (aparece quando o jogador põe)
+        var carne = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+        carne.name = "Carne no espeto";
+        Object.DestroyImmediate(carne.GetComponent<Collider>());
+        carne.transform.SetParent(espeto.transform, false);
+        carne.transform.localPosition = new Vector3(0f, 0f, 0f);
+        carne.transform.localScale = new Vector3(0.7f, 0.28f, 0.45f);
+        carne.GetComponent<Renderer>().sharedMaterial = MatFogueira("Carne", new Color(0.72f, 0.18f, 0.16f), 0.2f);
+        carne.SetActive(false);
+
+        // luz do fogo
+        var luzGo = new GameObject("Luz do fogo");
+        luzGo.transform.SetParent(raiz.transform, false);
+        luzGo.transform.localPosition = new Vector3(0f, 0.6f, 0f);
+        var luz = luzGo.AddComponent<Light>();
+        luz.type = LightType.Point; luz.range = 7f; luz.intensity = 2.2f;
+        luz.color = new Color(1f, 0.62f, 0.3f); luz.enabled = false;
+
+        // rótulo com o ponto e o tempo, acima do espeto
+        var rotGo = new GameObject("Rotulo da carne");
+        rotGo.transform.SetParent(raiz.transform, false);
+        rotGo.transform.localPosition = new Vector3(0f, 1.35f, 0f);
+        var tmp = rotGo.AddComponent<TextMeshPro>();
+        tmp.fontSize = 2.4f; tmp.alignment = TextAlignmentOptions.Center;
+        tmp.color = new Color(1f, 0.85f, 0.5f);
+        tmp.rectTransform.sizeDelta = new Vector2(5f, 1.6f);
+        tmp.text = "";
+        rotGo.SetActive(false);
+
+        fg.carne = carne.GetComponent<Renderer>();
+        fg.espeto = espeto;
+        fg.luz = luz;
+        fg.rotulo = tmp;
+        EditorUtility.SetDirty(fg);
+        log.AppendLine($"fogueira: {basePos.x:0} {basePos.z:0} (perto do Dom)");
+    }
+
+    private static Material MatFogueira(string nome, Color cor, float liso)
+    {
+        const string pasta = "Assets/Materials/Fogueira";
+        if (!AssetDatabase.IsValidFolder(pasta)) AssetDatabase.CreateFolder("Assets/Materials", "Fogueira");
+        string caminho = $"{pasta}/{nome}.mat";
+        var m = AssetDatabase.LoadAssetAtPath<Material>(caminho);
+        if (m == null)
+        {
+            m = new Material(Shader.Find("Universal Render Pipeline/Lit"));
+            AssetDatabase.CreateAsset(m, caminho);
+        }
+        m.SetColor("_BaseColor", cor);
+        m.SetFloat("_Smoothness", liso);
+        EditorUtility.SetDirty(m);
+        return m;
     }
 
     private static Material MatPedra()
