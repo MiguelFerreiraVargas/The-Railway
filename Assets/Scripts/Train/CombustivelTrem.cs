@@ -5,7 +5,7 @@ using UnityEngine;
 /// Fica num ponto do tênder: com uma pedra de carvão na mão, E abastece. O trem gasta carvão
 /// conforme anda; sem carvão ele não sai do lugar e, se acabar no caminho, freia sozinho.
 /// </summary>
-public class CombustivelTrem : Interagivel
+public class CombustivelTrem : Interagivel, ISaveState
 {
     [SerializeField] private string itemCarvao = "carvao";
     [SerializeField] private int capacidade = 10;
@@ -31,15 +31,32 @@ public class CombustivelTrem : Interagivel
         get
         {
             int n = Mathf.CeilToInt(Carvao);
-            if (Carvao >= capacidade - 0.01f) return $"TÊNDER CHEIO ({n}/{capacidade})";
+            if (Cheio) return $"TÊNDER CHEIO ({n}/{capacidade})";
             return NaMao > 0 ? $"COLOCAR CARVÃO NO TREM ({n}/{capacidade})" : $"CARVÃO DO TREM ({n}/{capacidade})";
         }
     }
+
+    // "cheio" é o que a barra mostra: o número é arredondado para cima, então 9,2 já aparece como 10/10
+    public bool Cheio => Mathf.CeilToInt(Carvao) >= capacidade;
 
     private void Awake()
     {
         Carvao = Mathf.Clamp(carvaoInicial, 0f, capacidade);
     }
+
+    // ---------------------------------------------------------- save
+    public string ChaveSave => "trem.carvao";
+
+    public string CapturarEstado() => JsonUtility.ToJson(new CarvaoSalvo { carvao = Carvao });
+
+    public void RestaurarEstado(string json)
+    {
+        Carvao = Mathf.Clamp(JsonUtility.FromJson<CarvaoSalvo>(json).carvao, 0f, capacidade);
+        AtualizarObjetivo();
+    }
+
+    [System.Serializable]
+    private class CarvaoSalvo { public float carvao; }
 
     private void Start()
     {
@@ -53,7 +70,7 @@ public class CombustivelTrem : Interagivel
 
     public override void Interagir()
     {
-        if (Carvao >= capacidade - 0.01f)
+        if (Cheio)
         {
             Narrador.Falar("Cheio. Não cabe mais nada aí.");
             return;
