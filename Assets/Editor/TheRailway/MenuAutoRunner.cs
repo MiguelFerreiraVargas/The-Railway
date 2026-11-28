@@ -201,6 +201,20 @@ public static class MenuAutoRunner
             return;
         }
 
+        if (command == "funcs")
+        {
+            File.Delete(CommandFile);
+            FuncTest.Start();
+            return;
+        }
+
+        if (command == "savetest")
+        {
+            File.Delete(CommandFile);
+            SaveTest.Start();
+            return;
+        }
+
         if (command == "previacalebe")
         {
             File.Delete(CommandFile);
