@@ -1,3 +1,4 @@
+using System.Collections;
 using UnityEngine;
 
 public class GameSaveController : MonoBehaviour
@@ -32,7 +33,25 @@ public class GameSaveController : MonoBehaviour
         else
         {
             CurrentSlot = -1;
+
+            // JOGAR: salva logo num slot, para a viagem já existir no menu
+            if (SaveGameLoader.novoJogoSlot >= 0)
+            {
+                int slotNovo = SaveGameLoader.novoJogoSlot;
+                SaveGameLoader.novoJogoSlot = -1;
+                StartCoroutine(SalvarNovoJogo(slotNovo));
+            }
         }
+    }
+
+    private IEnumerator SalvarNovoJogo(int slot)
+    {
+        // espera a cena e os sistemas começarem (a tela de carregamento congela o tempo, mas os frames passam)
+        yield return null;
+        yield return null;
+        yield return null;
+        SaveGame(slot);
+        Debug.Log("Jogo novo salvo automaticamente no Slot " + (slot + 1));
     }
 
     void OnApplicationQuit()
@@ -149,6 +168,7 @@ public class GameSaveController : MonoBehaviour
 
         // Necessidades, progresso e inventario
         SaveSnapshot.Aplicar(data);
+        StartCoroutine(SaveSnapshot.AplicarMundoDepois(data));
         CurrentSlot = slot;
 
         // Atualiza a data para o momento em que o jogador entrou

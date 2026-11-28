@@ -205,6 +205,8 @@ public class Menu3DController : MonoBehaviour
         // Jogo novo: zera progresso, inventário e slot atual
         SaveGameLoader.selectedSlot = -1;
         GameSaveController.CurrentSlot = -1;
+        // escolhe o slot já aqui (o primeiro vazio; se todos estiverem cheios, o jogado há mais tempo)
+        SaveGameLoader.novoJogoSlot = GameSaveController.ChooseAutoSaveSlot();
         GameFlags.Clear();
         PlayerInventory.Instance?.LimparInventario();
 

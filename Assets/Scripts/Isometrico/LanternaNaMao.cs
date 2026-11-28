@@ -7,7 +7,7 @@ using UnityEngine.InputSystem;
 /// o punho, apontando para a frente. Ela continua filha da câmera e só copia a posição/rotação
 /// da mão a cada quadro, assim não herda escala do rig.
 /// </summary>
-public class LanternaNaMao : MonoBehaviour
+public class LanternaNaMao : MonoBehaviour, ISaveState
 {
     [Tooltip("Raiz dos braços (ArmPrincipal).")]
     public Transform bracos;
@@ -53,6 +53,20 @@ public class LanternaNaMao : MonoBehaviour
         Guardada = guardar;
         return true;
     }
+
+    // ---------------------------------------------------------- save
+    public string ChaveSave => "lanterna.guardada";
+
+    public string CapturarEstado() => JsonUtility.ToJson(new LanternaSalva { guardada = Guardada });
+
+    public void RestaurarEstado(string json)
+    {
+        bool guardar = JsonUtility.FromJson<LanternaSalva>(json).guardada;
+        if (guardar != Guardada && TemLanterna) Guardar(guardar);
+    }
+
+    [System.Serializable]
+    private class LanternaSalva { public bool guardada; }
 
     private void Update()
     {

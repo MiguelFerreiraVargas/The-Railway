@@ -1,3 +1,4 @@
+using System.Collections;
 using System.Collections.Generic;
 using StarterAssets;
 using UnityEngine;
@@ -9,12 +10,13 @@ using UnityEngine.SceneManagement;
 /// </summary>
 public static class SaveSnapshot
 {
-    public const int Versao = 2;
+    public const int Versao = 3;
 
     public static void Capturar(SaveData d)
     {
         if (d == null) return;
         d.versao = Versao;
+        CapturarMundo(d);
         d.cena = SceneManager.GetActiveScene().name;
 
         var s = PlayerStats.Instance;
@@ -40,6 +42,47 @@ public static class SaveSnapshot
                 if (slot != null && !string.IsNullOrEmpty(slot.itemId) && slot.quantity > 0)
                     d.inventario.Add(new InventorySlot { itemId = slot.itemId, quantity = slot.quantity });
         }
+    }
+
+    /// <summary>Guarda o estado dos sistemas (ISaveState) e os itens largados no chão.</summary>
+    private static void CapturarMundo(SaveData d)
+    {
+        d.estados = new List<EstadoSalvo>();
+        foreach (var comp in Object.FindObjectsByType<MonoBehaviour>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+        {
+            if (comp is ISaveState st)
+                d.estados.Add(new EstadoSalvo { chave = st.ChaveSave, json = st.CapturarEstado() });
+        }
+
+        // só os que estão no chão agora (os já pegos ficam desligados e não entram)
+        d.largados = new List<LargadoSalvo>();
+        foreach (var l in Object.FindObjectsByType<LargadoNoChao>(FindObjectsSortMode.None))
+            d.largados.Add(new LargadoSalvo { id = l.itemId, qtd = l.quantidade, pos = l.transform.position, rot = l.transform.rotation });
+    }
+
+    /// <summary>
+    /// Depois que a cena e os Start() dos sistemas rodaram, devolve o estado de cada um
+    /// e põe de volta os itens largados.
+    /// </summary>
+    public static IEnumerator AplicarMundoDepois(SaveData d)
+    {
+        yield return null;
+        yield return null;
+        if (d == null || d.versao < 3) yield break;
+
+        if (d.estados != null)
+        {
+            foreach (var comp in Object.FindObjectsByType<MonoBehaviour>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+            {
+                if (!(comp is ISaveState st)) continue;
+                var salvo = d.estados.Find(e => e.chave == st.ChaveSave);
+                if (salvo != null) st.RestaurarEstado(salvo.json);
+            }
+        }
+
+        var armas = ArmasDoJogador.Instance;
+        if (armas != null && d.largados != null)
+            foreach (var l in d.largados) armas.RecriarLargado(l.id, l.pos, l.rot, l.qtd);
     }
 
     public static void Aplicar(SaveData d)

@@ -5,6 +5,9 @@ public class SaveGameLoader : MonoBehaviour
 {
     public static int selectedSlot = -1;
 
+    /// <summary>Slot que o jogo novo (JOGAR) vai salvar sozinho assim que a cena começar; -1 = nenhum.</summary>
+    public static int novoJogoSlot = -1;
+
     [Header("Nome da cena onde o jogador está")]
     public string gameSceneName = "Game";
 

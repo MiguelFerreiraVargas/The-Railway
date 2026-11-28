@@ -3,7 +3,7 @@ using UnityEngine.Splines;
 using Unity.Mathematics;
 using StarterAssets;
 
-public class TrainInteraction : MonoBehaviour
+public class TrainInteraction : MonoBehaviour, ISaveState
 {
     [Header("Spline")]
     public SplineAnimate splineAnimate;
@@ -336,6 +336,25 @@ public class TrainInteraction : MonoBehaviour
 
         audioSourceFreio.PlayOneShot(clipFreio);
     }
+
+    // ---------------------------------------------------------- save
+    public string ChaveSave => "trem.posicao";
+
+    public string CapturarEstado() => JsonUtility.ToJson(new PosicaoSalva { t = splinePosition });
+
+    public void RestaurarEstado(string json)
+    {
+        // o trem volta parado no ponto em que estava (não anda sozinho ao carregar)
+        splinePosition = Mathf.Clamp01(JsonUtility.FromJson<PosicaoSalva>(json).t);
+        currentSpeed = 0f;
+        accelerating = false;
+        braking = false;
+        avisouFim = splinePosition >= 1f;
+        SetTrainPosition();
+    }
+
+    [System.Serializable]
+    private class PosicaoSalva { public float t; }
 
     void SetTrainPosition()
     {
