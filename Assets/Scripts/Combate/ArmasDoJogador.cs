@@ -19,7 +19,7 @@ public interface IAtingivel
 /// o golpe/tiro vai para onde o mouse aponta. Depois de um combate, a sanidade cai.
 /// </summary>
 [DefaultExecutionOrder(95)]
-public class ArmasDoJogador : MonoBehaviour
+public class ArmasDoJogador : MonoBehaviour, ISaveState
 {
     public static ArmasDoJogador Instance { get; private set; }
 
@@ -168,61 +168,134 @@ public class ArmasDoJogador : MonoBehaviour
 
     // ------------------------------------------------------------ largar (Q)
 
-    /// <summary>Larga no chão o que está na mão: primeiro a pedra de carvão, depois a arma.</summary>
+    /// <summary>Larga no chão o que está na mão: primeiro a pedra de carvão, depois a arma, por fim a lanterna.</summary>
     public void Largar()
     {
         var inv = PlayerInventory.Instance;
         if (inv == null) return;
         if (inv.GetQuantity("carvao") > 0)
         {
-            var monte = FindFirstObjectByType<MonteDeCarvao>();
-            var modelo = monte != null ? monte.GetComponentInChildren<Renderer>() : null;
             if (!inv.RemoveItem("carvao", 1)) return;
-            var pedra = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            pedra.name = "Carvão largado";
-            Destroy(pedra.GetComponent<Collider>());
-            if (modelo != null)
-            {
-                var mf = modelo.GetComponent<MeshFilter>();
-                if (mf != null) pedra.GetComponent<MeshFilter>().sharedMesh = mf.sharedMesh;
-                pedra.GetComponent<Renderer>().sharedMaterial = modelo.sharedMaterial;
-            }
-            pedra.transform.localScale = Vector3.one * 0.14f;
-            NoChao(pedra, "carvao", "PEGAR CARVÃO");
+            var pedra = Modelo("carvao");
+            if (pedra != null) NoChao(pedra, "carvao", AcaoDe("carvao"));
             return;
         }
         if (Equipada != "")
         {
             string id = Equipada;
-            GameObject fonte = id == "faca" ? modeloFaca : id == "machado" ? modeloMachado : modeloRifle;
             Equipar("");
             if (!inv.RemoveItem(id, 1)) return;
-            if (fonte == null) return;
+            var arma = Modelo(id);
+            if (arma != null) NoChao(arma, id, AcaoDe(id));
+            return;
+        }
+        if (LanternaNaMao.NaMaoAgora)
+        {
+            var lt = Modelo("lanterna");
+            if (lt == null) return;
+            if (!inv.RemoveItem("lanterna", 1)) { Destroy(lt); return; }
+            NoChao(lt, "lanterna", AcaoDe("lanterna"));
+        }
+    }
+
+    /// <summary>Modelo do que vai para o chão (ainda sem posição). Usado ao largar e ao recarregar o save.</summary>
+    private GameObject Modelo(string id)
+    {
+        if (id == "carvao")
+        {
+            var monte = FindFirstObjectByType<MonteDeCarvao>();
+            var modeloCarvao = monte != null ? monte.GetComponentInChildren<Renderer>() : null;
+            var pedra = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            pedra.name = "Carvão largado";
+            Destroy(pedra.GetComponent<Collider>());
+            if (modeloCarvao != null)
+            {
+                var mf = modeloCarvao.GetComponent<MeshFilter>();
+                if (mf != null) pedra.GetComponent<MeshFilter>().sharedMesh = mf.sharedMesh;
+                pedra.GetComponent<Renderer>().sharedMaterial = modeloCarvao.sharedMaterial;
+            }
+            pedra.transform.localScale = Vector3.one * 0.14f;
+            return pedra;
+        }
+        if (id == "faca" || id == "machado" || id == "rifle")
+        {
+            GameObject fonte = id == "faca" ? modeloFaca : id == "machado" ? modeloMachado : modeloRifle;
+            if (fonte == null) return null;
             var arma = Instantiate(fonte);
             arma.name = "Arma largada: " + id;
             arma.SetActive(true);
             foreach (var c in arma.GetComponentsInChildren<Collider>(true)) Destroy(c);
             foreach (var mb in arma.GetComponentsInChildren<MonoBehaviour>(true)) Destroy(mb);
-            NoChao(arma, id, "PEGAR " + Itens.Nome(id).ToUpperInvariant());
-            return;
+            return arma;
         }
-        if (LanternaNaMao.NaMaoAgora)
+        if (id == "lanterna")
         {
-            // a lanterna também vai para o chão (copia só a malha: os scripts dela não vão junto)
+            // copia só a malha da lanterna (os scripts dela não vão junto)
             var src = FindFirstObjectByType<LanternaNaMao>();
             var mf = src != null ? src.GetComponentInChildren<MeshFilter>() : null;
-            if (mf == null || !inv.RemoveItem("lanterna", 1)) return;
+            if (mf == null) return null;
             var lt = new GameObject("Lanterna largada");
             lt.transform.rotation = Quaternion.Euler(0f, 0f, 90f);
             lt.transform.localScale = mf.transform.lossyScale;
             lt.AddComponent<MeshFilter>().sharedMesh = mf.sharedMesh;
             lt.AddComponent<MeshRenderer>().sharedMaterials = mf.GetComponent<MeshRenderer>().sharedMaterials;
-            NoChao(lt, "lanterna", "PEGAR LANTERNA");
+            return lt;
         }
+        return null;
+    }
+
+    /// <summary>Põe de volta no chão um item que estava largado quando o jogo foi salvo.</summary>
+    public void RecriarLargado(string id, Vector3 pos, Quaternion rot, int qtd = 1)
+    {
+        var go = Modelo(id) ?? ModeloDoKit(id);
+        go.transform.SetPositionAndRotation(pos, rot);
+        Marcar(go, id, AcaoDe(id), qtd);
+    }
+
+    /// <summary>Solta no chão um item tirado da mochila (a tela de mochila chama isto).</summary>
+    public void SoltarDaMochila(string id, int qtd)
+    {
+        var go = Modelo(id) ?? ModeloDoKit(id);
+        NoChao(go, id, AcaoDe(id), qtd);
+    }
+
+    /// <summary>Modelo do item no chão: o do kit de sobrevivência quando existe, senão uma forma simples.</summary>
+    private GameObject ModeloDoKit(string id)
+    {
+        string nomeKit = id switch
+        {
+            "lata_feijao" => "Can",
+            "agua" => "Water",
+            "soda" => "Can_Soda",
+            "fosforos" => "match",
+            "municao" => "Ammunition",
+            "pilha" => "Battery",
+            _ => null,
+        };
+        var kit = GameObject.Find("Survival");
+        var src = nomeKit != null && kit != null ? kit.transform.Find(nomeKit)?.gameObject : null;
+        if (src != null)
+        {
+            var copia = Instantiate(src);
+            copia.name = "Item largado: " + id;
+            copia.transform.localScale = src.transform.lossyScale;
+            copia.transform.rotation = src.transform.rotation;
+            copia.SetActive(true);
+            foreach (var c in copia.GetComponentsInChildren<Collider>(true)) Destroy(c);
+            foreach (var mb in copia.GetComponentsInChildren<MonoBehaviour>(true)) Destroy(mb);
+            return copia;
+        }
+        var forma = GameObject.CreatePrimitive(id == "carne_crua" ? PrimitiveType.Sphere : id == "galho" ? PrimitiveType.Cylinder : PrimitiveType.Cube);
+        forma.name = "Item largado: " + id;
+        Destroy(forma.GetComponent<Collider>());
+        forma.GetComponent<Renderer>().material.color = id == "carne_crua" ? new Color(0.6f, 0.15f, 0.15f) : id == "galho" ? new Color(0.35f, 0.22f, 0.12f) : new Color(0.5f, 0.5f, 0.5f);
+        forma.transform.localScale = id == "carne_crua" ? new Vector3(0.14f, 0.05f, 0.1f) : id == "galho" ? new Vector3(0.04f, 0.22f, 0.04f) : Vector3.one * 0.12f;
+        if (id == "galho") forma.transform.rotation = Quaternion.Euler(0f, 0f, 90f);
+        return forma;
     }
 
     // põe o objeto no chão na frente do Cândido e deixa pegar de novo
-    private void NoChao(GameObject go, string id, string acao)
+    private void NoChao(GameObject go, string id, string acao, int qtd = 1)
     {
         Vector3 frente = Vector3.ProjectOnPlane(transform.forward, Vector3.up).normalized;
         Vector3 p = transform.position + frente * 0.9f + Vector3.up * 1.2f;
@@ -234,6 +307,19 @@ public class ArmasDoJogador : MonoBehaviour
         {
             var b = rs[0].bounds; foreach (var r in rs) b.Encapsulate(r.bounds);
             go.transform.position += new Vector3(p.x - b.center.x, p.y - b.min.y + 0.01f, p.z - b.center.z);
+        }
+        else go.transform.position = p;
+        Marcar(go, id, acao, qtd);
+        if (som != null) som.PlayOneShot(somGolpe, 0.4f);
+    }
+
+    // deixa o objeto pegável (colisor de gatilho + item) e marca como largado, para o save
+    private void Marcar(GameObject go, string id, string acao, int qtd = 1)
+    {
+        var rs = go.GetComponentsInChildren<Renderer>();
+        if (rs.Length > 0)
+        {
+            var b = rs[0].bounds; foreach (var r in rs) b.Encapsulate(r.bounds);
             var bc = go.AddComponent<BoxCollider>();
             bc.isTrigger = true;
             bc.center = go.transform.InverseTransformPoint(b.center);
@@ -241,11 +327,30 @@ public class ArmasDoJogador : MonoBehaviour
             float minimo = 0.35f / Mathf.Max(0.01f, go.transform.lossyScale.x);
             bc.size = new Vector3(Mathf.Max(Mathf.Abs(tam.x), minimo), Mathf.Max(Mathf.Abs(tam.y), minimo), Mathf.Max(Mathf.Abs(tam.z), minimo));
         }
-        else go.transform.position = p;
+        go.AddComponent<LargadoNoChao>().Configurar(id, qtd);
         var item = go.AddComponent<ItemColetavel>();
-        item.Configurar(id, 1, acao);
-        if (som != null) som.PlayOneShot(somGolpe, 0.4f);
+        item.Configurar(id, qtd, acao);
     }
+
+    private static string AcaoDe(string id) =>
+        id == "carvao" ? "PEGAR CARVÃO" : id == "lanterna" ? "PEGAR LANTERNA" : "PEGAR " + Itens.Nome(id).ToUpperInvariant();
+
+    // ---------------------------------------------------------- save
+    public string ChaveSave => "armas";
+
+    public string CapturarEstado() => JsonUtility.ToJson(new ArmasSalvas { equipada = Equipada, noPente = NoPente });
+
+    public void RestaurarEstado(string json)
+    {
+        var d = JsonUtility.FromJson<ArmasSalvas>(json);
+        NoPente = Mathf.Clamp(d.noPente, 0, capacidadePente);
+        string id = d.equipada ?? "";
+        if (id != "" && (PlayerInventory.Instance == null || PlayerInventory.Instance.GetQuantity(id) <= 0)) id = "";
+        Equipar(id);
+    }
+
+    [System.Serializable]
+    private class ArmasSalvas { public string equipada; public int noPente; }
 
     // ------------------------------------------------------------ ataque
 

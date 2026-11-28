@@ -163,6 +163,11 @@ public class TelaMochila : MonoBehaviour
             var armas = ArmasDoJogador.Instance;
             if (armas != null) armas.Equipar(armas.Equipada == id ? "" : id);
         }
+        else if (id == "carne_queimada")
+        {
+            // não come: fica na mochila
+            Narrador.Falar("Nossa... isso parece um carvão.");
+        }
         else if (stats != null && inv != null && inv.GetQuantity(id) > 0)
         {
             var c = stats.GetConsumivel(id);
@@ -184,7 +189,9 @@ public class TelaMochila : MonoBehaviour
         var armas = ArmasDoJogador.Instance;
         if (armas != null && armas.Equipada == id) armas.Equipar("");
         int qtd = Itens.Get(id).tipo == Itens.Tipo.Municao ? Mathf.Min(10, inv.GetQuantity(id)) : 1;
-        inv.RemoveItem(id, qtd);
+        if (qtd <= 0 || !inv.RemoveItem(id, qtd)) return;
+        // o item aparece no chão na frente do Cândido, para pegar de novo
+        if (armas != null) armas.SoltarDaMochila(id, qtd);
         sujo = true;
     }
 
