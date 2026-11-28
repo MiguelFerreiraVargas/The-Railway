@@ -439,6 +439,7 @@ public static partial class EstruturasBuilder
         public bool superficie;       // dá para pôr suprimento em cima
         public bool colchao;
         public string calebe;         // prefab de Assets/Prefabs/Calebe (modelos da pasta CalebeAssets3D)
+        public string vnb;            // prefab do pacote VNB Home Set (pasta CalebeAssets3D)
         public Movel(string nome, Vector3 frente, bool superficie, params string[] pecas) { this.nome = nome; this.frente = frente; this.superficie = superficie; this.pecas = pecas; }
     }
 
@@ -461,13 +462,26 @@ public static partial class EstruturasBuilder
     private static readonly Movel EstanteVelha = new Movel("Estante Velha", Vector3.left, false) { calebe = "Estante Velha" };
     private static readonly Movel Caixote = new Movel("Caixote", Vector3.zero, true) { calebe = "Caixote" };
     private static readonly Movel Barril = new Movel("Barril", Vector3.zero, true) { calebe = "Barril" };
+    // móveis do pacote VNB Home Set (prefabs dentro de Assets/CalebeAssets3D)
+    private const string PastaVnb = "Assets/CalebeAssets3D/VNB - Home Set/Prefabs/";
+    private static readonly Movel CamaVnb = new Movel("Cama", Vector3.zero, false) { vnb = PastaVnb + "Bedroom/1P Bed.prefab" };
+    private static readonly Movel GuardaRoupaVnb = new Movel("Guarda-roupa", Vector3.zero, false) { vnb = PastaVnb + "Bedroom/Wardrobe.prefab" };
+    private static readonly Movel MesaVnb = new Movel("Mesa de Jantar", Vector3.zero, true) { vnb = PastaVnb + "Livingroom/Dining Table.prefab" };
+    private static readonly Movel CadeiraVnb = new Movel("Cadeira de Jantar", Vector3.zero, false) { vnb = PastaVnb + "Livingroom/Chair.prefab" };
+    private static readonly Movel EstanteVnb = new Movel("Estante de Sala", Vector3.zero, false) { vnb = PastaVnb + "Livingroom/Modern Shelves.prefab" };
+    private static readonly Movel SofaVnb = new Movel("Sofa de Sala", Vector3.zero, false) { vnb = PastaVnb + "Livingroom/Sofa 2.prefab" };
+    private static readonly Movel MesinhaVnb = new Movel("Mesinha de Centro", Vector3.zero, true) { vnb = PastaVnb + "Livingroom/Coffee Table.prefab" };
+    private static readonly Movel MesaRedondaVnb = new Movel("Mesa Redonda", Vector3.zero, true) { vnb = PastaVnb + "Livingroom/Round Table.prefab" };
+    private static readonly Movel BancoVnb = new Movel("Banquinho", Vector3.zero, false) { vnb = PastaVnb + "Livingroom/Stool.prefab" };
+    private static readonly Movel CriadoVnb = new Movel("Criado-mudo", Vector3.zero, true) { vnb = PastaVnb + "Bedroom/Bed Table.prefab" };
+    private static readonly Movel GaveteiroVnb = new Movel("Gaveteiro", Vector3.zero, false) { vnb = PastaVnb + "Bedroom/Drawer 1.prefab" };
 
     private static Movel[] KitDe(Tipo tipo)
     {
         switch (tipo)
         {
-            case Tipo.Casa: return new[] { Geladeira, Armario, Colchao, Sofa, MesaPequena, CadeiraVelha, Banco, Caixa, Caixote, Lixeira, Caixa };
-            case Tipo.CasaVelha: return new[] { Mesa, Bancada, GeladeiraVelha, Armario, EstanteVelha, Estante, Freezer, Sofa, Colchao, Colchao, Cadeira, CadeiraVelha, Caixa, Caixote, Caixa, Barril, Lixeira };
+            case Tipo.Casa: return new[] { Geladeira, Armario, Colchao, Sofa, MesaPequena, CadeiraVelha, Banco, Caixa, Caixote, Lixeira, Caixa, MesinhaVnb, CriadoVnb, GaveteiroVnb, BancoVnb, CadeiraVnb };
+            case Tipo.CasaVelha: return new[] { Mesa, Bancada, GeladeiraVelha, Armario, EstanteVelha, Estante, Freezer, Sofa, Colchao, Colchao, Cadeira, CadeiraVelha, Caixa, Caixote, Caixa, Barril, Lixeira, CamaVnb, GuardaRoupaVnb, EstanteVnb, SofaVnb, MesaRedondaVnb, GaveteiroVnb, CriadoVnb };
             case Tipo.Mercadinho: return new[] { Caixa, Caixote, Caixa, Barril };
             default: return new Movel[0];
         }
@@ -531,7 +545,11 @@ public static partial class EstruturasBuilder
                 if (m.superficie) superficies.Add(lugar);
                 evitar.Add((lugar.centro, 0.2f));
             }
-            else Object.DestroyImmediate(go);
+            else
+            {
+                if (m.vnb != null) log.AppendLine($"  {nome}: sem lugar para {m.nome} (caixa {go.GetComponent<BoxCollider>().size:F2})");
+                Object.DestroyImmediate(go);
+            }
         }
 
         // no mercadinho, os balcões e mesas que já existem também servem
@@ -561,6 +579,7 @@ public static partial class EstruturasBuilder
     {
         if (m.colchao) return CriarColchao(pai);
         if (m.calebe != null) return CriarDoCalebe(m.calebe, m.nome, pai);
+        if (m.vnb != null) return CriarDoVnb(m.vnb, m.nome, pai);
         var fontes = m.pecas.Length > 0
             ? m.pecas.Select(n => pecasTamboo.TryGetValue(n, out var t) ? t : null).Where(t => t != null && t.GetComponent<MeshFilter>() != null).ToList()
             : new List<Transform>();
@@ -659,6 +678,25 @@ public static partial class EstruturasBuilder
         bc.center = go.transform.InverseTransformPoint(b.center);
         bc.size = b.size;
         return go;
+    }
+
+    // móvel do pacote VNB (prefab da pasta CalebeAssets3D): o pivô vai para o chão, no meio do móvel
+    private static GameObject CriarDoVnb(string caminho, string nome, Transform pai)
+    {
+        var modelo = AssetDatabase.LoadAssetAtPath<GameObject>(caminho);
+        if (modelo == null) { log.AppendLine($"AVISO: {caminho} não achado"); return null; }
+        var raiz = new GameObject(nome).transform;
+        var go = (GameObject)PrefabUtility.InstantiatePrefab(modelo, raiz);
+        PrefabUtility.UnpackPrefabInstance(go, PrefabUnpackMode.Completely, InteractionMode.AutomatedAction);
+        var b = AssetsCalebe.Limites(go);
+        go.transform.position += new Vector3(-b.center.x, -b.min.y, -b.center.z);
+        Physics.SyncTransforms();
+        b = AssetsCalebe.Limites(go);
+        var bc = raiz.gameObject.AddComponent<BoxCollider>();
+        bc.center = new Vector3(0f, b.size.y / 2f, 0f);
+        bc.size = b.size;
+        raiz.SetParent(pai, true);
+        return raiz.gameObject;
     }
 
     // ================================================================== enfeites e tralha (modelos da pasta CalebeAssets3D)
@@ -805,7 +843,8 @@ public static partial class EstruturasBuilder
                 else
                 {
                     // solto no cômodo: folga para passar em volta
-                    var folga = meia + new Vector3(0.45f, 0f, 0.45f);
+                    float fo = m.vnb != null ? 0.2f : 0.45f; // móveis do VNB são menores que a folga padrão nas casas pequenas
+                    var folga = meia + new Vector3(fo, 0f, fo);
                     folga.y = 0.25f;
                     if (!Livre(new Vector3(centro.x, pisoY + 0.6f, centro.z), folga, rot, casa, null)) continue;
                 }
