@@ -673,6 +673,32 @@ public static class SistemasBuilder
 
     // ================================================================== fogueira
 
+    // o modelo do kit tem um giro próprio (vem deitado do arquivo): copia o giro e põe a base no chão
+    private static void AssentarFogo(Transform copia, Transform src, Transform raiz)
+    {
+        copia.rotation = src.rotation;
+        var rs = copia.GetComponentsInChildren<Renderer>(true);
+        if (rs.Length == 0) return;
+        var b = rs[0].bounds; foreach (var r in rs) b.Encapsulate(r.bounds);
+        copia.position += new Vector3(raiz.position.x - b.center.x, raiz.position.y - b.min.y, raiz.position.z - b.center.z);
+    }
+
+    /// <summary>Só endireita a fogueira que já está na cena (sem refazer o resto) e salva a cena.</summary>
+    public static void EndireitarFogueira(StringBuilder saida)
+    {
+        var fog = Object.FindFirstObjectByType<Fogueira>();
+        var fogo = fog != null ? fog.transform.Find("Fogo") : null;
+        var kit = GameObject.Find("Survival");
+        var src = kit != null ? kit.transform.Find("bonfire") : null;
+        if (fogo == null || src == null) { saida.AppendLine("AVISO: fogueira ou bonfire do kit não achados"); return; }
+        AssentarFogo(fogo, src, fog.transform);
+        saida.AppendLine($"fogueira endireitada: giro {fogo.eulerAngles:F0}");
+        var cena = fog.gameObject.scene;
+        EditorSceneManager.MarkSceneDirty(cena);
+        EditorSceneManager.SaveScene(cena);
+        saida.AppendLine("cena salva");
+    }
+
     private static void MontarFogueira(GameObject kit)
     {
         var velha = GameObject.Find("Fogueira");
@@ -697,10 +723,10 @@ public static class SistemasBuilder
             var copia = Object.Instantiate(src, raiz.transform);
             copia.name = "Fogo";
             copia.transform.localPosition = Vector3.zero;
-            copia.transform.localRotation = Quaternion.identity;
             copia.transform.localScale = src.transform.lossyScale;
             copia.SetActive(true);
             foreach (var c in copia.GetComponentsInChildren<Collider>(true)) Object.DestroyImmediate(c);
+            AssentarFogo(copia.transform, src.transform, raiz.transform); // em pé, como no kit
             src.SetActive(false);
             EditorUtility.SetDirty(src);
             log.AppendLine("fogueira: modelo bonfire do kit");
@@ -805,9 +831,11 @@ public static class SistemasBuilder
         var madeira = AssetDatabase.FindAssets("Casa Velha", new[] { "Assets/Materials/Estruturas" }).Select(AssetDatabase.GUIDToAssetPath)
             .Select(AssetDatabase.LoadAssetAtPath<Material>).FirstOrDefault(m => m != null && m.name.Contains("Beams")) ?? AssetDatabase.LoadAssetAtPath<Material>("Assets/Scenes/Prologo/Carvao.mat");
 
-        // cerca 28 x 28 m, com o portão (3 m) no meio da frente
+        // cerca 28 x 28 m, com o portão (3 m) no meio da frente. A base foi abandonada e saqueada:
+        // faltam tábuas e muitas estão caídas no chão.
         const float lado = 14f;
         int tabuas = 0;
+        var sorte = new System.Random(1848);
         for (int s = 0; s < 4; s++)
         {
             Vector3 dir = Quaternion.Euler(0f, 90f * s, 0f) * Vector3.right;
@@ -816,6 +844,8 @@ public static class SistemasBuilder
             {
                 Vector3 meioLocal = normal * lado + dir * (x + 1f);
                 if (s == 0 && Mathf.Abs(x + 1f) < 2f) continue; // vão do portão
+                int dado = sorte.Next(10);
+                if (dado < 2) continue; // tábua arrancada
                 Vector3 mundo = raiz.TransformPoint(meioLocal);
                 var tab = GameObject.CreatePrimitive(PrimitiveType.Cube);
                 tab.name = "Cerca";
@@ -824,6 +854,13 @@ public static class SistemasBuilder
                 tab.transform.rotation = raiz.rotation * Quaternion.LookRotation(normal);
                 tab.transform.localScale = new Vector3(2.05f, 2.4f, 0.18f);
                 tab.GetComponent<Renderer>().sharedMaterial = madeira;
+                if (dado < 4)
+                {
+                    // caída para fora ou para dentro
+                    float cai = (dado == 2 ? 1f : -1f) * (78f + sorte.Next(10));
+                    tab.transform.rotation = raiz.rotation * Quaternion.LookRotation(normal) * Quaternion.Euler(cai, sorte.Next(-25, 25), 0f);
+                    tab.transform.position = new Vector3(mundo.x, Y(mundo) + 0.15f, mundo.z) + raiz.TransformDirection(normal) * (dado == 2 ? 1.2f : -1.2f);
+                }
                 tabuas++;
             }
         }
@@ -837,9 +874,7 @@ public static class SistemasBuilder
             poste.transform.position = new Vector3(m.x, Y(m) + 1.6f, m.z); poste.transform.rotation = raiz.rotation;
             poste.transform.localScale = new Vector3(0.35f, 3.4f, 0.35f);
             poste.GetComponent<Renderer>().sharedMaterial = madeira;
-            var luz = new GameObject("Lampiao").AddComponent<Light>();
-            luz.transform.SetParent(poste.transform, false); luz.transform.localPosition = new Vector3(0f, 0.55f, 0.6f);
-            luz.type = LightType.Point; luz.color = new Color(1f, 0.7f, 0.4f); luz.range = 22f; luz.intensity = 40f;
+            // lampiões do portão apagados: não tem mais ninguém para acender
         }
         var pm = raiz.TransformPoint(portaoLocal);
         var placa = GameObject.CreatePrimitive(PrimitiveType.Cube);
@@ -854,8 +889,16 @@ public static class SistemasBuilder
         txt.text = "BASE  -132 432 -22"; txt.fontSize = 4f; txt.alignment = TextAlignmentOptions.Center; txt.textWrappingMode = TextWrappingModes.NoWrap;
         txt.color = new Color(0.95f, 0.9f, 0.75f); txt.rectTransform.sizeDelta = new Vector2(4.4f, 0.8f);
         if (fonte != null) txt.font = fonte;
+        var pichado = new GameObject("Pichacao").AddComponent<TextMeshPro>();
+        pichado.transform.SetParent(raiz, true);
+        pichado.transform.position = txt.transform.position + Vector3.down * 0.95f + raiz.forward * 0.02f;
+        pichado.transform.rotation = txt.transform.rotation * Quaternion.Euler(0f, 0f, -4f);
+        pichado.text = "NÃO TEM MAIS NADA AQUI"; pichado.fontSize = 3.2f; pichado.alignment = TextAlignmentOptions.Center;
+        pichado.textWrappingMode = TextWrappingModes.NoWrap; pichado.color = new Color(0.62f, 0.08f, 0.06f);
+        pichado.rectTransform.sizeDelta = new Vector2(5f, 0.8f);
+        if (fonte != null) pichado.font = fonte;
 
-        // dentro: barracas, fogueira acesa e lanternas
+        // dentro: barracas desabadas, fogueira apagada, caixotes vazios
         // barracas de lona em volta da fogueira
         var lona = new Material(Shader.Find("Universal Render Pipeline/Lit")) { name = "Lona" };
         lona.SetColor("_BaseColor", new Color(0.32f, 0.36f, 0.24f));
@@ -869,13 +912,16 @@ public static class SistemasBuilder
             barraca.SetParent(raiz, false);
             barraca.position = new Vector3(w.x, Y(w), w.z);
             barraca.rotation = raiz.rotation * Quaternion.Euler(0f, giro, 0f);
+            bool rasgada = sorte.Next(2) == 0;
             foreach (float lado2 in new[] { -1f, 1f })
             {
+                if (rasgada && lado2 > 0f) continue; // um lado da lona foi levado
                 var pano = GameObject.CreatePrimitive(PrimitiveType.Cube);
                 pano.name = "Lona";
                 pano.transform.SetParent(barraca, false);
-                pano.transform.localRotation = Quaternion.Euler(0f, 0f, 50f * lado2);
-                pano.transform.localPosition = new Vector3(0.62f * lado2, 0.78f, 0f);
+                // desabada: quase deitada no chão
+                pano.transform.localRotation = Quaternion.Euler(sorte.Next(-8, 8), 0f, 78f * lado2);
+                pano.transform.localPosition = new Vector3(1.0f * lado2, 0.12f, 0f);
                 pano.transform.localScale = new Vector3(0.06f, 2.0f, 3.2f);
                 pano.GetComponent<Renderer>().sharedMaterial = lona;
             }
@@ -906,19 +952,89 @@ public static class SistemasBuilder
             c.transform.position += new Vector3(w.x - b.center.x, Y(w) - b.min.y, w.z - b.center.z);
             if (peca == "Farol")
             {
-                var lamp = new GameObject("Luz do Lampiao").AddComponent<Light>();
-                lamp.transform.SetParent(c.transform, false);
-                lamp.transform.position = new Vector3(w.x, Y(w) + 1.2f, w.z);
-                lamp.type = LightType.Point; lamp.color = new Color(1f, 0.8f, 0.5f); lamp.range = 12f; lamp.intensity = 25f;
+                // lampião tombado e apagado
+                c.transform.RotateAround(new Vector3(w.x, Y(w), w.z), raiz.right, 85f);
             }
-            if (peca == "bonfire")
-            {
-                var fogo = new GameObject("Fogo").AddComponent<Light>();
-                fogo.transform.SetParent(c.transform, false);
-                fogo.transform.position = new Vector3(w.x, Y(w) + 0.8f, w.z);
-                fogo.type = LightType.Point; fogo.color = new Color(1f, 0.55f, 0.2f); fogo.range = 18f; fogo.intensity = 60f;
-            }
+            // a fogueira está apagada faz dias: sem luz nem fogo
         }
+
+        // caixotes e barris vazios, virados; sacos e papelão espalhados (saqueado)
+        var tralha = new (string nome, Vector3 local, Vector3 giro)[]
+        {
+            ("Caixote", new Vector3(-3.5f, 0f, 1.5f), new Vector3(0f, 25f, 90f)), ("Caixote", new Vector3(-4.6f, 0f, 2.6f), new Vector3(0f, 70f, 0f)),
+            ("Caixote", new Vector3(4.2f, 0f, -2.5f), new Vector3(180f, 10f, 0f)), ("Barril", new Vector3(3.2f, 0f, -4.2f), new Vector3(90f, 40f, 0f)),
+            ("Barril", new Vector3(-2.5f, 0f, -7.5f), new Vector3(0f, 0f, 0f)), ("Saco de Lixo", new Vector3(2.4f, 0f, 3.8f), new Vector3(0f, 120f, 0f)),
+            ("Papelao", new Vector3(-1.2f, 0f, 4.6f), new Vector3(0f, 200f, 0f)), ("Papelao", new Vector3(5.5f, 0f, 1.2f), new Vector3(0f, 15f, 0f)),
+        };
+        foreach (var (nome, local, giro) in tralha)
+        {
+            var modelo = AssetsCalebe.Prefab(nome);
+            if (modelo == null) continue;
+            var c = (GameObject)PrefabUtility.InstantiatePrefab(modelo, raiz);
+            PrefabUtility.UnpackPrefabInstance(c, PrefabUnpackMode.Completely, InteractionMode.AutomatedAction);
+            c.transform.rotation = raiz.rotation * Quaternion.Euler(giro);
+            var w = raiz.TransformPoint(local);
+            var b = AssetsCalebe.Limites(c);
+            c.transform.position += new Vector3(w.x - b.center.x, Y(w) - b.min.y, w.z - b.center.z);
+        }
+
+        // o rádio que chamava todo mundo, em cima de um caixote, com a antena quebrada
+        var radioLocal = new Vector3(-1.5f, 0f, -4.5f);
+        var rw = raiz.TransformPoint(radioLocal);
+        var mesaRadio = AssetsCalebe.Prefab("Caixote");
+        float topoMesa = Y(rw);
+        if (mesaRadio != null)
+        {
+            var m = (GameObject)PrefabUtility.InstantiatePrefab(mesaRadio, raiz);
+            PrefabUtility.UnpackPrefabInstance(m, PrefabUnpackMode.Completely, InteractionMode.AutomatedAction);
+            m.name = "Mesa do Radio";
+            m.transform.rotation = raiz.rotation;
+            var mb = AssetsCalebe.Limites(m);
+            m.transform.position += new Vector3(rw.x - mb.center.x, Y(rw) - mb.min.y, rw.z - mb.center.z);
+            topoMesa = AssetsCalebe.Limites(m).max.y;
+        }
+        var corRadio = AssetDatabase.LoadAssetAtPath<Material>("Assets/Materials/Fogueira/Espeto.mat");
+        var radio = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        radio.name = "Radio da Base"; radio.transform.SetParent(raiz, true);
+        radio.transform.localScale = new Vector3(0.55f, 0.3f, 0.3f);
+        radio.transform.position = new Vector3(rw.x, topoMesa + 0.15f, rw.z); radio.transform.rotation = raiz.rotation * Quaternion.Euler(0f, 15f, 0f);
+        if (corRadio != null) radio.GetComponent<Renderer>().sharedMaterial = corRadio;
+        var antena = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+        antena.name = "Antena Quebrada"; antena.transform.SetParent(raiz, true);
+        Object.DestroyImmediate(antena.GetComponent<Collider>());
+        antena.transform.localScale = new Vector3(0.02f, 0.25f, 0.02f);
+        antena.transform.position = radio.transform.position + new Vector3(0.15f, 0.35f, 0f);
+        antena.transform.rotation = Quaternion.Euler(0f, 0f, 55f);
+        if (corRadio != null) antena.GetComponent<Renderer>().sharedMaterial = corRadio;
+
+        // o diário do rádio, caído na frente do portão (dá para ler antes de entrar)
+        var diarioPos = raiz.TransformPoint(portaoLocal + Vector3.forward * 1.6f + Vector3.right * 3.4f);
+        var diario = new GameObject("Diario do Radio");
+        diario.transform.SetParent(raiz, true);
+        diario.transform.SetPositionAndRotation(new Vector3(diarioPos.x, Y(diarioPos) + 0.07f, diarioPos.z), raiz.rotation * Quaternion.Euler(0f, 30f, 0f));
+        var dbc = diario.AddComponent<BoxCollider>(); dbc.isTrigger = true; dbc.size = new Vector3(0.5f, 0.15f, 0.4f);
+        var folhaD = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        Object.DestroyImmediate(folhaD.GetComponent<Collider>());
+        folhaD.name = "Folha"; folhaD.transform.SetParent(diario.transform, false);
+        folhaD.transform.localPosition = new Vector3(0f, -0.06f, 0f); folhaD.transform.localScale = new Vector3(0.3f, 0.01f, 0.4f);
+        var papelD = AssetDatabase.LoadAssetAtPath<Material>("Assets/Scenes/Prologo/Papel.mat");
+        if (papelD != null) folhaD.GetComponent<Renderer>().sharedMaterial = papelD;
+        var jd = diario.AddComponent<Jornal>();
+        var sod = new SerializedObject(jd);
+        sod.FindProperty("acao").stringValue = "LER";
+        sod.FindProperty("nomeJornal").stringValue = "Diário do rádio";
+        sod.FindProperty("data").stringValue = "Base -132 432 -22 - últimas páginas";
+        sod.FindProperty("manchete").stringValue = "Se alguém vier pelo trilho...";
+        sod.FindProperty("corpo").stringValue =
+            "Dia 41 - Chegaram mais três pelo trilho. Tem comida para duas semanas. O rádio continua chamando.\n\n" +
+            "Dia 58 - Racionamento. Meia lata por pessoa. Brigaram por causa de um saco de arroz.\n\n" +
+            "Dia 63 - Os caixotes estão vazios. Quem tinha arma levou o resto e foi embora pela estrada.\n\n" +
+            "Dia 66 - Os que ficaram não falam mais comigo. Ficam olhando para o trilho, esperando.\n\n" +
+            "Dia 70 - Disseram que quem vem de trem traz carvão, comida, remédio. Mandaram eu deixar a mensagem tocando.\n\n" +
+            "A bateria está no fim. Quando o rádio parar, é porque eles viram o trem chegando. Me perdoe, quem estiver lendo.";
+        sod.FindProperty("flag").stringValue = "final.diario";
+        sod.FindProperty("falaDepois").stringValue = "Uma isca. A voz no rádio era uma isca.";
+        sod.ApplyModifiedPropertiesWithoutUndo();
 
         // o portão (entrar = fim do jogo)
         var portao = new GameObject("Portao da Base");
@@ -929,6 +1045,14 @@ public static class SistemasBuilder
         bc.isTrigger = true; bc.size = new Vector3(4f, 2.4f, 1.5f);
         var cb = portao.AddComponent<ChegadaBase>();
         cb.fonte = fonte;
+        // as pessoas que cercam o Cândido no final: personagens da pasta CalebeAssets3D/Characters_psx
+        const string pastaPsx = "Assets/CalebeAssets3D/Characters_psx/Characters_psx/Models/";
+        cb.modelosPessoas = new[]
+        {
+            "Male/Character_02", "Female/Character_Female_03", "Male/Character_05", "Killers/Character_Killer_02",
+            "Female/Character_Female_07", "Male/Character_08", "Female/Character_Female_12", "Male/Character_11",
+        }.Select(n => AssetDatabase.LoadAssetAtPath<GameObject>(pastaPsx + n + ".fbx")).Where(g => g != null).ToArray();
+        log.AppendLine($"pessoas do final: {cb.modelosPessoas.Length} personagens PSX");
 
         var zona = new GameObject("Zona sem Arvores");
         zona.transform.SetParent(raiz, false);
