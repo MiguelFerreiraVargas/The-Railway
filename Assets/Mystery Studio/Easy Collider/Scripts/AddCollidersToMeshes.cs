@@ -1,5 +1,7 @@
 using UnityEngine;
-using UnityEditor;
+#if UNITY_EDITOR
+using UnityEditor; // só no editor: no build este namespace não existe
+#endif
 
 namespace MysteryStudio.EasyCollider
 {
