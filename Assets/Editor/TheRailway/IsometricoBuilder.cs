@@ -139,8 +139,6 @@ public static class IsometricoBuilder
         so.FindProperty("cameraIsometrica").objectReferenceValue = iso;
         so.FindProperty("cameraPrimeiraPessoa").objectReferenceValue = fp;
         so.FindProperty("corpo").objectReferenceValue = corpo;
-        so.FindProperty("modoInicial").enumValueIndex = (int)ModoCamera.Modo.PrimeiraPessoa;
-        so.FindProperty("modoDentro").enumValueIndex = (int)ModoCamera.Modo.Isometrico;
         var arr = so.FindProperty("soEmPrimeiraPessoa");
         arr.arraySize = soFp.Count;
         for (int i = 0; i < soFp.Count; i++) arr.GetArrayElementAtIndex(i).objectReferenceValue = soFp[i];

@@ -4,9 +4,9 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 
 /// <summary>
-/// Alterna o jogador entre a primeira pessoa (lado de fora) e a câmera isométrica estilo
-/// Project Zomboid (dentro de casas e estruturas). Na isométrica o WASD anda em relação à tela,
-/// o Cândido vira para onde anda, o corpo aparece e o mouse fica livre.
+/// Câmera do jogador: isométrica estilo Project Zomboid do lado de fora e primeira pessoa dentro
+/// das casas e estruturas. A troca é sempre automática (não tem tecla nem opção para escolher).
+/// Na isométrica o WASD anda em relação à tela, o Cândido vira para onde anda, o corpo aparece e o mouse fica livre.
 /// Usa o mesmo FirstPersonController (gravidade, stamina, passos continuam iguais).
 /// </summary>
 [DefaultExecutionOrder(-50)] // antes do FirstPersonController ler o input
@@ -14,9 +14,6 @@ public class ModoCamera : MonoBehaviour
 {
     public enum Modo { Isometrico, PrimeiraPessoa }
 
-    [SerializeField] private Modo modoInicial = Modo.PrimeiraPessoa;
-    [Tooltip("Modo dentro de uma Estrutura (casa, galpão...). Fora dela vale o outro.")]
-    [SerializeField] private Modo modoDentro = Modo.Isometrico;
     [SerializeField] private CameraIsometrica cameraIsometrica;
     [Tooltip("Câmera de primeira pessoa (PlayerFollowCamera).")]
     [SerializeField] private CinemachineVirtualCameraBase cameraPrimeiraPessoa;
@@ -26,12 +23,8 @@ public class ModoCamera : MonoBehaviour
     [Tooltip("Graus por segundo que o Cândido gira para a direção em que anda.")]
     [SerializeField] private float velocidadeGiro = 720f;
     [SerializeField] private float tempoDeTransicao = 0.8f;
-    [Tooltip("Troca sozinho ao entrar e sair das Estruturas.")]
-    [SerializeField] private bool automatico = true;
     [Tooltip("Segundos que o jogador precisa ficar dentro/fora antes de trocar (evita piscar na porta).")]
     [SerializeField] private float tempoParaTrocar = 0.15f;
-    [Tooltip("Tecla de teste para alternar o modo à mão (vazio = desligado).")]
-    [SerializeField] private Key teclaAlternar = Key.V;
 
     public static ModoCamera Instance { get; private set; }
 
@@ -47,7 +40,6 @@ public class ModoCamera : MonoBehaviour
     private bool dentroAntes;
     private TrainInteraction[] trens = new TrainInteraction[0];
     private float mudouEm;
-    private float distanciaFora = -1f;
 
     private void Awake()
     {
@@ -70,8 +62,8 @@ public class ModoCamera : MonoBehaviour
         if (brain != null)
             brain.DefaultBlend = new CinemachineBlendDefinition(CinemachineBlendDefinition.Styles.EaseInOut, tempoDeTransicao);
         trens = FindObjectsByType<TrainInteraction>(FindObjectsSortMode.None);
-        Aplicar(modoInicial, instantaneo: true);
         dentroAntes = Estrutura.AlgumaComJogador;
+        Aplicar(ModoPara(dentroAntes), instantaneo: true);
         mudouEm = -1f;
     }
 
@@ -80,7 +72,8 @@ public class ModoCamera : MonoBehaviour
         if (modo != Atual) Aplicar(modo, instantaneo: false);
     }
 
-    public void Alternar() => Definir(Isometrico ? Modo.PrimeiraPessoa : Modo.Isometrico);
+    /// <summary>Fora: isométrica. Dentro de uma casa ou estrutura: primeira pessoa.</summary>
+    private static Modo ModoPara(bool dentro) => dentro ? Modo.PrimeiraPessoa : Modo.Isometrico;
 
     private void Aplicar(Modo modo, bool instantaneo)
     {
@@ -121,30 +114,13 @@ public class ModoCamera : MonoBehaviour
 
     private void Update()
     {
-        if (automatico)
+        bool dentro = Estrutura.AlgumaComJogador;
+        if (dentro != dentroAntes) { dentroAntes = dentro; mudouEm = Time.time; }
+        else if (mudouEm >= 0f && Time.time - mudouEm >= tempoParaTrocar)
         {
-            bool dentro = Estrutura.AlgumaComJogador;
-            if (dentro != dentroAntes) { dentroAntes = dentro; mudouEm = Time.time; }
-            else if (mudouEm >= 0f && Time.time - mudouEm >= tempoParaTrocar)
-            {
-                mudouEm = -1f;
-                Modo fora = modoDentro == Modo.Isometrico ? Modo.PrimeiraPessoa : Modo.Isometrico;
-                if (cameraIsometrica != null)
-                {
-                    if (dentro && !cameraIsometrica.Interior) { distanciaFora = cameraIsometrica.distancia; cameraIsometrica.distancia = cameraIsometrica.distanciaInterior; }
-                    else if (!dentro && cameraIsometrica.Interior && distanciaFora > 0f) cameraIsometrica.distancia = distanciaFora;
-                    cameraIsometrica.Interior = dentro;
-                }
-                Definir(dentro ? modoDentro : fora);
-            }
+            mudouEm = -1f;
+            Definir(ModoPara(dentro));
         }
-
-        // no trem o V é da câmera de fora da locomotiva (TrainCameraView)
-        bool noTrem = false;
-        if (trens != null) foreach (var t in trens) if (t != null && t.IsInsideTrain) { noTrem = true; break; }
-        if (teclaAlternar != Key.None && Keyboard.current != null && Keyboard.current[teclaAlternar].wasPressedThisFrame
-            && !PauseMenu.IsPaused && !Leitura.Aberta && !noTrem)
-            Alternar();
 
         if (inputs == null) return;
         Vector2 cru = MoverTeste ?? (acaoMover != null ? acaoMover.ReadValue<Vector2>() : inputs.move);
@@ -183,6 +159,13 @@ public class ModoCamera : MonoBehaviour
 
     private void LateUpdate()
     {
+        // Câmera de fora do trem (V): o mouse gira a câmera, então fica travado e escondido
+        if (TrainCameraView.Ativa && !PauseMenu.IsPaused && !Leitura.Aberta)
+        {
+            if (Cursor.lockState != CursorLockMode.Locked) Cursor.lockState = CursorLockMode.Locked;
+            if (Cursor.visible) Cursor.visible = false;
+            return;
+        }
         // Mouse livre na isométrica (outros scripts travam ele ao fechar painéis)
         if (Isometrico && !PauseMenu.IsPaused && !Leitura.Aberta)
         {
