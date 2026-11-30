@@ -1,0 +1,259 @@
+using System;
+using System.IO;
+using System.Reflection;
+using System.Text;
+using StarterAssets;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+
+/// <summary>
+/// Teste em Play das interações pelo mouse: porta do trem (só do lado esquerdo, colada no vagão), carvão
+/// da porta para a frente, alcance curto, contornos-guia, fogueira em pé, arma reta na mão, golpe,
+/// sem roda de armas e mouse travado na câmera do trem. Relatório: Temp/TheRailway/tremtest.txt.
+/// </summary>
+[InitializeOnLoad]
+public static class TremTest
+{
+    private const string Key = "TheRailway.TremTest";
+    private const string Relatorio = "Temp/TheRailway/tremtest.txt";
+    private static readonly StringBuilder log = new StringBuilder();
+    private static double inicio = -1;
+    private static int etapa, falhas;
+    private static float marca;
+
+    static TremTest()
+    {
+        EditorApplication.playModeStateChanged += Mudou;
+        if (SessionState.GetBool(Key, false) && EditorApplication.isPlaying) Comecar();
+    }
+
+    public static void Start()
+    {
+        for (int i = 0; i < EditorSceneManager.sceneCount; i++)
+            if (EditorSceneManager.GetSceneAt(i).isDirty) { File.WriteAllText(Relatorio, "PARADO: há cena com mudanças não salvas."); return; }
+        SessionState.SetBool(Key, true);
+        SessionState.SetBool(Key + ".bg", PlayerSettings.runInBackground);
+        PlayerSettings.runInBackground = true;
+        EditorSceneManager.OpenScene(IsometricoBuilder.ScenePath, OpenSceneMode.Single);
+        EditorApplication.EnterPlaymode();
+    }
+
+    private static void Mudou(PlayModeStateChange c)
+    {
+        if (!SessionState.GetBool(Key, false)) return;
+        if (c == PlayModeStateChange.EnteredPlayMode) Comecar();
+        if (c == PlayModeStateChange.EnteredEditMode)
+        {
+            SessionState.SetBool(Key, false);
+            PlayerSettings.runInBackground = SessionState.GetBool(Key + ".bg", false);
+            EditorApplication.update -= Tick;
+            PainelDoItem.MouseTeste = null;
+            inicio = -1;
+        }
+    }
+
+    private static void Comecar()
+    {
+        if (inicio >= 0) return;
+        inicio = EditorApplication.timeSinceStartup;
+        etapa = 0; falhas = 0; marca = 0f;
+        log.Clear();
+        log.AppendLine($"tremtest iniciado ({DateTime.Now:HH:mm:ss})");
+        EditorApplication.update += Tick;
+    }
+
+    private static void Check(bool ok, string oque)
+    {
+        if (!ok) falhas++;
+        log.AppendLine($"  [{(ok ? "OK" : "FALHOU")}] {oque}");
+    }
+
+    private static Vector3 Chao(Vector3 p)
+    {
+        var ter = Terrain.activeTerrain;
+        p.y = ter.SampleHeight(p) + ter.transform.position.y + 0.1f;
+        return p;
+    }
+
+    private static void Mouse(Vector3 mundo) => PainelDoItem.MouseTeste = Camera.main.WorldToScreenPoint(mundo);
+    private static string Alvo() => PlayerInteractor.Atual != null ? $"{PlayerInteractor.Atual.GetType().Name} \"{PlayerInteractor.Atual.Texto}\"" : (PlayerInteractor.Longe != null ? $"longe: {PlayerInteractor.Longe.GetType().Name}" : "nada");
+
+    private static TremInteragivel ti;
+    private static TrainInteraction trem;
+    private static CombustivelTrem comb;
+    private static FirstPersonController fpc;
+
+    private static void Tick()
+    {
+        if (!EditorApplication.isPlaying) return;
+        EditorApplication.QueuePlayerLoopUpdate();
+        float t = (float)EditorApplication.timeSinceStartup;
+        if (t - inicio > 150) { log.AppendLine($"TEMPO ESGOTADO na etapa {etapa}"); Fim(); return; }
+
+        switch (etapa)
+        {
+            case 0:
+                fpc = UnityEngine.Object.FindFirstObjectByType<FirstPersonController>();
+                ti = UnityEngine.Object.FindFirstObjectByType<TremInteragivel>();
+                trem = UnityEngine.Object.FindFirstObjectByType<TrainInteraction>();
+                comb = UnityEngine.Object.FindFirstObjectByType<CombustivelTrem>();
+                if (LoadingScreen.IsLoading || fpc == null || ti == null || ti.Porta == null || comb == null) break;
+                if (marca == 0f) { marca = t; break; }
+                if (t - marca < 3f) break;
+                Check(System.Type.GetType("RodaDeArmas, Assembly-CSharp") == null, "sem roda de armas (script removido)");
+                var porta = ti.Porta;
+                Check(porta.GetComponent<DestaqueItem>() != null && porta.transform.Find("Guia do Contorno") != null, "a porta do trem tem contorno-guia");
+                Check(comb.transform.Find("Guia do Contorno") != null, "o carvão do trem tem contorno-guia");
+                log.AppendLine($"  porta em {porta.transform.position:F1}, carvão em {comb.transform.position:F1} (tam {comb.GetComponent<BoxCollider>().bounds.size:F1})");
+                // de pé ao lado da porta, mouse nela
+                Vector3 fora = porta.transform.position + (porta.transform.position - trem.transform.position).normalized * 0f;
+                Vector3 lado = Vector3.ProjectOnPlane(porta.transform.position - comb.GetComponent<BoxCollider>().bounds.center, Vector3.up);
+                Vector3 esquerda = Vector3.Cross(lado.normalized, Vector3.up);
+                if (Vector3.Dot(esquerda, porta.transform.position - trem.GetComponentInChildren<Renderer>().bounds.center) < 0f) esquerda = -esquerda;
+                CamTest.Teleportar(fpc, Chao(porta.transform.position + (porta.transform.position - Chao(trem.transform.position)).normalized * 0f + Vector3.ProjectOnPlane(porta.transform.TransformDirection(Vector3.forward), Vector3.up).normalized * 1.3f));
+                etapa++; marca = t;
+                break;
+
+            case 1:
+                if (t - marca < 1.5f) break;
+                Mouse(ti.Porta.GetComponent<BoxCollider>().bounds.center);
+                etapa++; marca = t;
+                break;
+
+            case 2:
+                if (t - marca < 0.4f) break;
+                Check(PlayerInteractor.Atual is PortaDoTrem, $"mouse na porta da esquerda, perto: SUBIR NO TREM ({Alvo()})");
+                CamTest.Foto("tremtest_1_porta");
+                // mouse na frente da locomotiva (corpo do trem): não sobe
+                var rs = trem.transform.Find("Steam Train").GetComponentsInChildren<Renderer>();
+                var b = rs[0].bounds; foreach (var r in rs) b.Encapsulate(r.bounds);
+                Mouse(b.center + (b.center - ti.Porta.transform.position).normalized * 2.5f + Vector3.up * 0.5f);
+                etapa++; marca = t;
+                break;
+
+            case 3:
+                if (t - marca < 0.4f) break;
+                Check(!(PlayerInteractor.Atual is PortaDoTrem) && !(PlayerInteractor.Atual is TremInteragivel), $"mouse no corpo do trem: não aparece SUBIR ({Alvo()})");
+                // carvão: da porta para a frente
+                var cb = comb.GetComponent<BoxCollider>().bounds;
+                CamTest.Teleportar(fpc, Chao(cb.center + (cb.center - trem.transform.position).normalized * 0f + Vector3.ProjectOnPlane(comb.transform.TransformDirection(Vector3.forward), Vector3.up).normalized * 1.3f));
+                etapa++; marca = t;
+                break;
+
+            case 4:
+                if (t - marca < 1.5f) break;
+                Mouse(comb.GetComponent<BoxCollider>().bounds.center);
+                etapa++; marca = t;
+                break;
+
+            case 5:
+                if (t - marca < 0.4f) break;
+                Check(PlayerInteractor.Atual is CombustivelTrem, $"mouse no carvão, perto: colocar carvão ({Alvo()})");
+                CamTest.Foto("tremtest_2_carvao");
+                // longe: só avisa para chegar mais perto
+                var cb2 = comb.GetComponent<BoxCollider>().bounds;
+                CamTest.Teleportar(fpc, Chao(cb2.center + Vector3.ProjectOnPlane(comb.transform.TransformDirection(Vector3.forward), Vector3.up).normalized * 4f));
+                etapa++; marca = t;
+                break;
+
+            case 6:
+                if (t - marca < 1.5f) break;
+                Mouse(comb.GetComponent<BoxCollider>().bounds.center);
+                etapa++; marca = t;
+                break;
+
+            case 7:
+                if (t - marca < 0.4f) break;
+                Check(PlayerInteractor.Atual == null && PlayerInteractor.Longe is CombustivelTrem, $"de longe não pega: pede para chegar perto ({Alvo()})");
+                {
+                    var raio = Camera.main.ScreenPointToRay(PainelDoItem.MouseTeste.Value);
+                    var hs = Physics.RaycastAll(raio, 200f, ~0, QueryTriggerInteraction.Collide);
+                    System.Array.Sort(hs, (x, y) => x.distance.CompareTo(y.distance));
+                    for (int i = 0; i < Mathf.Min(4, hs.Length); i++) log.AppendLine($"    raio acerta: {hs[i].collider.name} (trigger {hs[i].collider.isTrigger}) a {hs[i].distance:0.0} m");
+                    log.AppendLine($"    jogador a {Vector3.Distance(fpc.transform.position, comb.transform.position):0.0} m do carvão; mouse {PainelDoItem.MouseTeste}");
+                }
+                // a fogueira em pé
+                var fog = UnityEngine.Object.FindFirstObjectByType<Fogueira>();
+                var fogo = fog.transform.Find("Fogo");
+                var fr = fogo.GetComponentsInChildren<Renderer>();
+                var fb = fr[0].bounds; foreach (var r in fr) fb.Encapsulate(r.bounds);
+                log.AppendLine($"  fogueira: tam {fb.size:F2}, base {fb.min.y - fog.transform.position.y:0.00} m do chão");
+                Check(fb.size.y < Mathf.Max(fb.size.x, fb.size.z) * 1.2f, "a fogueira está em pé (mais larga que alta)");
+                CamTest.Teleportar(fpc, Chao(fog.transform.position + new Vector3(2f, 0f, 2f)));
+                PainelDoItem.MouseTeste = new Vector2(5f, 5f);
+                etapa++; marca = t;
+                break;
+
+            case 8:
+                if (t - marca < 1.5f) break;
+                {
+                    var fog2 = UnityEngine.Object.FindFirstObjectByType<Fogueira>();
+                    var go = new GameObject("cam"); var c = go.AddComponent<Camera>(); c.fieldOfView = 45f;
+                    go.transform.position = fog2.transform.position + new Vector3(-2.5f, 1.8f, -2.5f); go.transform.LookAt(fog2.transform.position + Vector3.up * 0.3f);
+                    CamTest.Foto("tremtest_3_fogueira", c);
+                    UnityEngine.Object.DestroyImmediate(go);
+                    // arma na mão
+                    PlayerInventory.Instance.AddItem("machado", 1);
+                    ArmasDoJogador.Instance.Equipar("machado");
+                }
+                etapa++; marca = t;
+                break;
+
+            case 9:
+                if (t - marca < 1.2f) break;
+                {
+                    var go = new GameObject("cam"); var c = go.AddComponent<Camera>(); c.fieldOfView = 35f;
+                    var p = fpc.transform;
+                    go.transform.position = p.position + p.right * 2.2f + p.forward * 1.2f + Vector3.up * 1.6f; go.transform.LookAt(p.position + Vector3.up * 1.0f);
+                    var luz = new GameObject("luz").AddComponent<Light>(); luz.type = LightType.Point; luz.range = 6f; luz.intensity = 4f; luz.transform.position = go.transform.position + Vector3.up;
+                    CamTest.Foto("tremtest_4_machado_parado", c);
+                    ArmasDoJogador.Instance.Atacar();
+                    marca = t;
+                    etapa++;
+                    camera = go; luzFoto = luz.gameObject;
+                }
+                break;
+
+            case 10:
+                if (t - marca < 0.17f) break;
+                CamTest.Foto("tremtest_5_machado_golpe", camera.GetComponent<Camera>());
+                UnityEngine.Object.DestroyImmediate(camera); UnityEngine.Object.DestroyImmediate(luzFoto);
+                ArmasDoJogador.Instance.Equipar("");
+                // sobe no trem e liga a câmera de fora (V)
+                PainelDoItem.MouseTeste = null;
+                trem.ToggleTrain();
+                etapa++; marca = t;
+                break;
+
+            case 11:
+                if (t - marca < 1.5f) break;
+                {
+                    var tv = UnityEngine.Object.FindFirstObjectByType<TrainCameraView>();
+                    typeof(TrainCameraView).GetField("alternada", BindingFlags.NonPublic | BindingFlags.Instance).SetValue(tv, true);
+                }
+                etapa++; marca = t;
+                break;
+
+            case 12:
+                if (t - marca < 1.5f) break;
+                Check(TrainCameraView.Ativa, "V no trem: câmera de fora ativa");
+                Check(Cursor.lockState == CursorLockMode.Locked && !Cursor.visible, $"câmera do trem: mouse travado e escondido ({Cursor.lockState}, visível {Cursor.visible})");
+                Fim();
+                break;
+        }
+    }
+
+    private static GameObject camera, luzFoto;
+
+    private static void Fim()
+    {
+        PainelDoItem.MouseTeste = null;
+        log.AppendLine(falhas == 0 ? "TUDO OK" : $"{falhas} FALHA(S)");
+        File.WriteAllText(Relatorio, log.ToString());
+        EditorApplication.update -= Tick;
+        SessionState.SetBool(Key, false);
+        inicio = -1;
+        if (EditorApplication.isPlaying) EditorApplication.ExitPlaymode();
+    }
+}
