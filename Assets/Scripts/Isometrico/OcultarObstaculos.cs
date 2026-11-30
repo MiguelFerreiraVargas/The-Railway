@@ -3,9 +3,9 @@ using UnityEngine;
 using UnityEngine.Rendering;
 
 /// <summary>
-/// Na câmera isométrica, esconde o que fica entre a câmera e o Cândido (copas de árvore,
-/// paredes, telhados): o objeto vira "só sombra" enquanto tampa e volta ao normal depois.
-/// Usa os colisores do cenário (as árvores têm MeshCollider).
+/// Na câmera isométrica dentro de uma casa, esconde o telhado e as paredes que tampam o Cândido
+/// (o objeto vira "só sombra" e volta ao normal depois). Do lado de fora esconde só a copa das árvores
+/// que tampa o Cândido; tronco, casas e tudo que tem colisor ficam à vista.
 /// </summary>
 public class OcultarObstaculos : MonoBehaviour
 {
@@ -66,33 +66,31 @@ public class OcultarObstaculos : MonoBehaviour
             }
         }
 
-        if (ativo && Camera.main != null)
+        // Do lado de fora só some a copa das árvores que tampa o Cândido. O que tem colisor
+        // (tronco, parede, cerca, vagão, casa) fica sempre à vista: antes sumia e o colisor
+        // continuava lá, dava para bater no "vazio".
+        if (ativo && casaAtual == null && Camera.main != null)
         {
             Vector3 de = Camera.main.transform.position;
             Vector3 ate = alvo.position + Vector3.up * alturaAlvo;
             Vector3 dir = ate - de;
             float dist = dir.magnitude;
             var raioVisao = new Ray(de, dir / dist);
-
-            // Candidatos: tudo com colisor perto da linha câmera→jogador projetada no chão
-            // (o colisor da árvore é só o tronco; a copa é testada pelo volume do desenho)
             Vector3 chaoCam = new Vector3(de.x, alvo.position.y + 1f, de.z);
             int n = Physics.OverlapCapsuleNonAlloc(alvo.position + Vector3.up, chaoCam, raioBusca, candidatos, camadas, QueryTriggerInteraction.Ignore);
             for (int i = 0; i < n; i++)
             {
                 var col = candidatos[i];
                 if (col == null || col.transform.IsChildOf(alvo) || col is TerrainCollider) continue;
-                if (tremComJogador != null && col.transform.IsChildOf(tremComJogador)) continue; // dirigindo: o trem fica à vista
-                if (casaAtual != null && col.transform.IsChildOf(casaAtual.transform)) continue;  // as paredes da casa ficam (o telhado já saiu)
-                var raizObj = col.attachedRigidbody != null ? col.attachedRigidbody.transform : col.transform.parent != null && col.transform.parent.GetComponent<Collider>() == null && col.transform.parent.childCount < 12 ? col.transform.parent : col.transform;
-                foreach (var r in raizObj.GetComponentsInChildren<Renderer>())
+                if (tremComJogador != null && col.transform.IsChildOf(tremComJogador)) continue;
+                if (col.GetComponentInParent<Estrutura>() != null) continue;
+                foreach (var r in col.transform.GetComponentsInChildren<Renderer>())
                 {
                     if (r is ParticleSystemRenderer || agora.Contains(r)) continue;
+                    if (r.TryGetComponent<Collider>(out var proprio) && !proprio.isTrigger) continue; // tronco: fica
                     var b = r.bounds;
-                    // copas de árvore e o que é de fora: com folga (perto da câmera elas tampam muito)
-                    b.Expand(casaAtual != null ? folgaFora : -0.2f);
-                    if (b.Contains(de) || (b.IntersectRay(raioVisao, out float t) && t < dist - 0.6f))
-                        agora.Add(r);
+                    b.Expand(0.5f);
+                    if (b.IntersectRay(raioVisao, out float t) && t < dist - 0.6f) agora.Add(r);
                 }
             }
         }
@@ -106,7 +104,7 @@ public class OcultarObstaculos : MonoBehaviour
             }
 
         // devolve os que não tampam mais
-        if (escondidos.Count > agora.Count)
+        if (escondidos.Count > 0) // sempre confere: trocar uma copa por outra mantém a contagem igual
         {
             var volta = new List<Renderer>();
             foreach (var kv in escondidos) if (!agora.Contains(kv.Key)) volta.Add(kv.Key);
