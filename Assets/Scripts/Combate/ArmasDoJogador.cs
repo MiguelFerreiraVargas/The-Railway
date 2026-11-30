@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using StarterAssets;
 using TMPro;
 using UnityEngine;
@@ -81,6 +82,9 @@ public class ArmasDoJogador : MonoBehaviour, ISaveState
     private FirstPersonController fpc;
     private Animator animBracos;
     private GameObject naMao;          // modelo da arma em primeira pessoa
+    private GameObject naCorpo;        // a mesma arma na mão do corpo (isométrica)
+    private Vector3 escalaCorpo = Vector3.one;
+    private CorpoAnimado corpoAnim;
     private string modeloDe = null;
     private float recuo;
     private Light clarao;
@@ -102,14 +106,14 @@ public class ArmasDoJogador : MonoBehaviour, ISaveState
         somClique = SomRuido("clique", 0.03f, 120f, 0.3f, 0f);
         CriarEfeitos();
         MontarHud();
-        RodaDeArmas.Criar(this, fonte);
+        // sem roda de armas: as armas trocam pelas teclas 1 a 4 (e pela mochila)
     }
 
     private void OnDestroy() { if (Instance == this) Instance = null; }
 
     private bool Bloqueado()
     {
-        return PauseMenu.IsPaused || Leitura.Aberta || MapaDoMundo.Aberto || TelaMochila.Aberta || Desmaio.Ativo || RodaDeArmas.Aberta
+        return PauseMenu.IsPaused || Leitura.Aberta || MapaDoMundo.Aberto || TelaMochila.Aberta || Desmaio.Ativo
             || TremInteragivel.ComJogador != null || TrainCameraView.Ativa
             || (PlayerStats.Instance != null && PlayerStats.Instance.Morto);
     }
@@ -225,7 +229,7 @@ public class ArmasDoJogador : MonoBehaviour, ISaveState
             arma.name = "Arma largada: " + id;
             arma.SetActive(true);
             foreach (var c in arma.GetComponentsInChildren<Collider>(true)) Destroy(c);
-            foreach (var mb in arma.GetComponentsInChildren<MonoBehaviour>(true)) Destroy(mb);
+            Limpar(arma);
             return arma;
         }
         if (id == "lanterna")
@@ -282,7 +286,7 @@ public class ArmasDoJogador : MonoBehaviour, ISaveState
             copia.transform.rotation = src.transform.rotation;
             copia.SetActive(true);
             foreach (var c in copia.GetComponentsInChildren<Collider>(true)) Destroy(c);
-            foreach (var mb in copia.GetComponentsInChildren<MonoBehaviour>(true)) Destroy(mb);
+            Limpar(copia);
             return copia;
         }
         var forma = GameObject.CreatePrimitive(id == "carne_crua" ? PrimitiveType.Sphere : id == "galho" ? PrimitiveType.Cylinder : PrimitiveType.Cube);
@@ -292,6 +296,18 @@ public class ArmasDoJogador : MonoBehaviour, ISaveState
         forma.transform.localScale = id == "carne_crua" ? new Vector3(0.14f, 0.05f, 0.1f) : id == "galho" ? new Vector3(0.04f, 0.22f, 0.04f) : Vector3.one * 0.12f;
         if (id == "galho") forma.transform.rotation = Quaternion.Euler(0f, 0f, 90f);
         return forma;
+    }
+
+    // cópia de um objeto do mundo: sem os scripts dele (contorno, item...) e sem os materiais de contorno que vieram junto
+    private static void Limpar(GameObject go)
+    {
+        foreach (var mb in go.GetComponentsInChildren<MonoBehaviour>(true)) DestroyImmediate(mb);
+        foreach (var r in go.GetComponentsInChildren<Renderer>(true))
+        {
+            var mats = r.sharedMaterials;
+            if (mats.Any(m => m != null && m.shader.name.Contains("Outline")))
+                r.sharedMaterials = mats.Where(m => m != null && !m.shader.name.Contains("Outline")).ToArray();
+        }
     }
 
     // põe o objeto no chão na frente do Cândido e deixa pegar de novo
@@ -330,6 +346,7 @@ public class ArmasDoJogador : MonoBehaviour, ISaveState
         go.AddComponent<LargadoNoChao>().Configurar(id, qtd);
         var item = go.AddComponent<ItemColetavel>();
         item.Configurar(id, qtd, acao);
+        go.AddComponent<DestaqueItem>(); // contorno, como os itens que já estavam no mundo
     }
 
     private static string AcaoDe(string id) =>
@@ -376,6 +393,8 @@ public class ArmasDoJogador : MonoBehaviour, ISaveState
             NoPente--;
             som.PlayOneShot(somTiro, 0.9f);
             recuo = 1f;
+            var corpoTiro = Corpo();
+            if (corpoTiro != null) corpoTiro.Golpe("rifle"); // tranco do tiro no corpo
             Animal.Barulho(transform.position, 70f);
             Vector3 fim = origem + dir * d.alcance;
             if (Physics.Raycast(origem, dir, out var hit, d.alcance, ~0, QueryTriggerInteraction.Ignore) && !hit.collider.transform.IsChildOf(transform))
@@ -528,6 +547,17 @@ public class ArmasDoJogador : MonoBehaviour, ISaveState
         if (naMao != null) naMao.SetActive(mostrar);
         if (mostrar && naMao != null && cam != null && geo != null) Animar();
 
+        // isométrica: a arma aparece na mão do corpo depois do gesto de sacar
+        var ca = Corpo();
+        bool noCorpo = iso && Equipada != "" && !MaosOcupadas && !TrainCameraView.Ativa && TremInteragivel.ComJogador == null;
+        if (ca != null) ca.Segurando = noCorpo;
+        if (naCorpo != null)
+        {
+            bool ver = noCorpo && ca != null && ca.ArmaVisivel && ca.MaoDireita != null && geo != null;
+            naCorpo.SetActive(ver);
+            if (ver) NaMaoDoCorpo(ca);
+        }
+
         if (clarao != null && clarao.enabled && Time.time > fimClarao) clarao.enabled = false;
         if (rastro != null && rastro.enabled && Time.time > fimRastro) rastro.enabled = false;
     }
@@ -587,10 +617,13 @@ public class ArmasDoJogador : MonoBehaviour, ISaveState
         var c = cam.transform;
         var pose = PoseDaArma();
 
-        // sacar: sobe de baixo
-        float s = Sai((Time.time - inicioSacar) / 0.4f);
-        pose.pos += new Vector3(0f, -0.3f, -0.05f) * (1f - s);
-        pose.rot = Quaternion.Slerp(Quaternion.AngleAxis(40f, Vector3.right) * pose.rot, pose.rot, s);
+        // sacar: sobe de baixo girando e assenta com um tranquinho (passa um pouco e volta)
+        float ts = Time.time - inicioSacar;
+        float s = Sai(ts / 0.35f);
+        float assenta = ts > 0.25f && ts < 0.55f ? Mathf.Sin((ts - 0.25f) / 0.3f * Mathf.PI) : 0f;
+        pose.pos += new Vector3(0.04f, -0.3f, -0.05f) * (1f - s) + new Vector3(0f, 0.012f, 0.01f) * assenta;
+        pose.rot = Quaternion.Slerp(Quaternion.AngleAxis(40f, Vector3.right) * Quaternion.AngleAxis(-25f, Vector3.forward) * pose.rot, pose.rot, s);
+        pose.rot = Quaternion.AngleAxis(-4f * assenta, Vector3.right) * pose.rot;
 
         // respira e balança ao andar
         if (corpoCC == null) corpoCC = GetComponent<CharacterController>();
@@ -634,10 +667,47 @@ public class ArmasDoJogador : MonoBehaviour, ISaveState
 
     private static Vector3 Ombro(MaoNoCabo m) => m.Ombro.position;
 
+    private CorpoAnimado Corpo()
+    {
+        if (corpoAnim == null) corpoAnim = GetComponentInChildren<CorpoAnimado>(true);
+        return corpoAnim;
+    }
+
+    /// <summary>
+    /// Arma reta na mão direita do corpo. Faca e machado ficam em pé no punho fechado (perpendicular ao
+    /// antebraço), então acompanham o braço no golpe; o rifle fica reto para a frente, na cintura.
+    /// Cresce um pouco ao ser pega.
+    /// </summary>
+    private void NaMaoDoCorpo(CorpoAnimado ca)
+    {
+        Vector3 eixo, cima;
+        if (Equipada == "rifle")
+        {
+            eixo = transform.forward + Vector3.up * 0.04f;
+            cima = Vector3.up;
+        }
+        else
+        {
+            var ante = ca.AntebracoDireito;
+            Vector3 f = ante != null ? (ca.MaoDireita.position - ante.position).normalized : -transform.up;
+            eixo = Vector3.Cross(f, transform.right);
+            if (Vector3.Dot(eixo, transform.forward + Vector3.up) < 0f) eixo = -eixo;
+            cima = Equipada == "machado" ? transform.forward : -f; // gume do machado para a frente
+            if (Mathf.Abs(Vector3.Dot(eixo.normalized, cima.normalized)) > 0.95f) cima = -f;
+        }
+        var t = naCorpo.transform;
+        t.rotation = Quaternion.LookRotation(eixo.normalized, cima) * Quaternion.Inverse(Quaternion.LookRotation(geo.Eixo, geo.Cima));
+        float pega = Sai((ca.TempoDesdeSacar - ca.momentoPegar) / 0.15f);
+        t.localScale = escalaCorpo * Mathf.Lerp(0.8f, 1f, pega);
+        t.position += ca.MaoDireita.position - t.TransformPoint(pegaD);
+    }
+
     private void Golpear()
     {
         fimGolpe = Time.time + 0.45f;
         inicioGolpe = Time.time;
+        var corpoGolpe = Corpo();
+        if (corpoGolpe != null) corpoGolpe.Golpe(Equipada); // o corpo (isométrica) também golpeia
         if (Equipada != "") return; // as armas são animadas por código (PoseDaArma)
         if (animBracos == null)
         {
@@ -655,8 +725,10 @@ public class ArmasDoJogador : MonoBehaviour, ISaveState
     {
         modeloDe = Equipada;
         if (naMao != null) Destroy(naMao);
-        naMao = null; geo = null;
+        if (naCorpo != null) Destroy(naCorpo);
+        naMao = null; naCorpo = null; geo = null;
         inicioSacar = Time.time; inicioGolpe = -99f;
+        if (Equipada != "" && Corpo() != null) corpoAnim.Sacar();
         GameObject fonte = Equipada == "faca" ? modeloFaca : Equipada == "machado" ? modeloMachado : Equipada == "rifle" ? modeloRifle : null;
         if (fonte == null || cam == null) return;
 
@@ -699,6 +771,17 @@ public class ArmasDoJogador : MonoBehaviour, ISaveState
         float uE = Equipada == "machado" ? 0.06f : Equipada == "faca" ? 0.2f : 0.6f, uD = Equipada == "machado" ? 0.36f : Equipada == "faca" ? 0.2f : uPunho;
         raioE = Mathf.Clamp(geo.Raio(uE) * esc, 0.01f, 0.026f);
         raioD = Equipada == "rifle" ? 0.016f : Mathf.Clamp(geo.Raio(uD) * esc, 0.01f, 0.026f); // o punho é fino (a medida pega o corpo da arma junto)
+
+        // cópia para o corpo (isométrica): camada e sombra do corpo, presa ao jogador
+        naCorpo = Instantiate(naMao);
+        naCorpo.name = "Arma no Corpo (" + Equipada + ")";
+        int camada = Corpo() != null ? corpoAnim.gameObject.layer : 0;
+        foreach (var tr in naCorpo.GetComponentsInChildren<Transform>(true)) tr.gameObject.layer = camada;
+        foreach (var mr in naCorpo.GetComponentsInChildren<MeshRenderer>(true)) mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
+        naCorpo.transform.SetParent(transform, true);
+        escalaCorpo = naCorpo.transform.localScale;
+        naCorpo.SetActive(false);
+
         naMao.transform.SetParent(cam.transform, true);
 
         if (maoE == null || maoD == null)
@@ -843,6 +926,6 @@ public class ArmasDoJogador : MonoBehaviour, ISaveState
         hud.alpha = some ? 0f : 1f;
         var d = Armas[Equipada];
         string extra = Equipada == "rifle" ? (Recarregando ? "  <color=#E8B04A>recarregando...</color>" : $"  {NoPente}/{capacidadePente}  <color=#B0A080>(+{MunicaoNaMochila()})</color>") : "";
-        hud.text = $"<size=70%><color=#B0A080>[Tab] segurar: armas · toque: mochila   [Q] largar   [H] lanterna</color></size>\n<color=#E8B04A>{d.nome}</color>{extra}";
+        hud.text = $"<size=70%><color=#B0A080>[Tab] mochila   [1-4] armas   [Q] largar   [H] lanterna</color></size>\n<color=#E8B04A>{d.nome}</color>{extra}";
     }
 }

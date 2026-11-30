@@ -3,6 +3,9 @@ using UnityEngine;
 /// <summary>
 /// Anima por código o esqueleto do corpo do Cândido (male_casual): parado respirando,
 /// caminhada e corrida, conforme a velocidade com que o jogador se move.
+/// Os movimentos são contidos (passos curtos, joelho e braço com atraso, quadril e ombros
+/// girando ao contrário) para não parecer um robô. Com uma arma na mão, o braço direito
+/// faz o gesto de sacar (vai até a cintura e volta para a frente) e segura a arma.
 /// Não precisa de Animator nem de clipes; funciona com o rig "pelvis/thigh/shin/upper_arm...".
 /// </summary>
 public class CorpoAnimado : MonoBehaviour
@@ -12,37 +15,66 @@ public class CorpoAnimado : MonoBehaviour
     public float velocidadeAndar = 4f;
     public float velocidadeCorrer = 6f;
     [Tooltip("Metros por ciclo completo (dois passos) andando e correndo.")]
-    public float passadaAndando = 1.5f, passadaCorrendo = 2.3f;
+    public float passadaAndar = 1.7f, passadaCorrer = 2.8f;
 
     [Header("Amplitudes (graus)")]
-    public float coxaAndando = 26f, coxaCorrendo = 42f;
-    public float joelhoAndando = 35f, joelhoCorrendo = 70f;
-    public float bracoAndando = 22f, bracoCorrendo = 40f;
-    public float cotoveloBase = 12f, cotoveloCorrendo = 70f;
-    public float inclinarCorrendo = 9f;
+    public float coxaAndar = 20f, coxaCorrer = 30f;
+    public float joelhoAndar = 24f, joelhoCorrer = 48f;
+    public float bracoAndar = 12f, bracoCorrer = 24f;
+    public float cotoveloParado = 10f, cotoveloCorrer = 38f;
+    public float inclinarCorrer = 5f;
+
+    [Header("Arma na mão")]
+    [Tooltip("Segundos do gesto de sacar (mão vai à cintura e volta para a frente).")]
+    public float tempoSacar = 0.38f;
+    [Tooltip("Momento do gesto em que a arma aparece na mão.")]
+    public float momentoPegar = 0.14f;
+
+    /// <summary>Ligado por ArmasDoJogador quando há arma na mão e o corpo aparece (isométrica).</summary>
+    public bool Segurando { get; set; }
+    /// <summary>A arma só aparece depois que a mão "pega" ela no gesto de sacar.</summary>
+    public bool ArmaVisivel => Segurando && TempoDesdeSacar >= momentoPegar;
+    public float TempoDesdeSacar => Time.time - inicioSacar;
+    public Transform MaoDireita { get; private set; }
 
     private Transform pelvis, spine, chest, head, coxaE, coxaD, canelaE, canelaD, peE, peD, bracoE, bracoD, antebracoE, antebracoD;
     private Transform[] ossos;
     private Quaternion[] bind;
     private Vector3 posModelo;
     private Vector3 ultimaPos;
-    private float fase, mistura, corrida, vel;
+    private float fase, mistura, corrida, vel, segurar;
+    private float inicioSacar = -99f;
     private CharacterController cc;
     private TrainInteraction[] trens = new TrainInteraction[0];
+
+    /// <summary>Começa o gesto de sacar (chamado quando a arma da mão muda).</summary>
+    public void Sacar() => inicioSacar = Time.time;
+
+    public Transform AntebracoDireito => antebracoD;
+    private float inicioGolpe = -99f;
+    private string tipoGolpe = "";
+
+    /// <summary>Golpe com a arma da mão ("" = soco, "faca", "machado", "rifle" = tranco do tiro).</summary>
+    public void Golpe(string arma) { inicioGolpe = Time.time; tipoGolpe = arma ?? ""; }
 
     private void Awake()
     {
         if (raiz == null) raiz = transform.parent != null ? transform.parent : transform;
-        pelvis = Osso("pelvis"); spine = Osso("spine"); chest = Osso("chest"); head = Osso("head");
-        coxaE = Osso("thigh_left"); coxaD = Osso("thigh_right");
-        canelaE = Osso("shin.L"); canelaD = Osso("shin.R");
-        peE = Osso("foot_left"); peD = Osso("foot_right");
-        bracoE = Osso("upper_arm_left"); bracoD = Osso("upper_arm_right");
-        antebracoE = Osso("forearm_left"); antebracoD = Osso("forearm_right");
+        // nomes do rig do Cândido (male_casual) ou do Mixamo (personagens PSX)
+        pelvis = Osso("pelvis", "Hips"); spine = Osso("spine", "Spine"); chest = Osso("chest", "Spine2"); head = Osso("head", "Head");
+        coxaE = Osso("thigh_left", "LeftUpLeg"); coxaD = Osso("thigh_right", "RightUpLeg");
+        canelaE = Osso("shin.L", "LeftLeg"); canelaD = Osso("shin.R", "RightLeg");
+        peE = Osso("foot_left", "LeftFoot"); peD = Osso("foot_right", "RightFoot");
+        bracoE = Osso("upper_arm_left", "LeftArm"); bracoD = Osso("upper_arm_right", "RightArm");
+        antebracoE = Osso("forearm_left", "LeftForeArm"); antebracoD = Osso("forearm_right", "RightForeArm");
+        MaoDireita = Osso("hand_right", "RightHand");
         ossos = new[] { pelvis, spine, chest, head, coxaE, coxaD, canelaE, canelaD, peE, peD, bracoE, bracoD, antebracoE, antebracoD };
         bind = new Quaternion[ossos.Length];
         for (int i = 0; i < ossos.Length; i++) if (ossos[i] != null) bind[i] = ossos[i].localRotation;
         posModelo = transform.localPosition;
+        // modelos em pose de T (Mixamo): quanto girar cada braço para ele ficar caído ao lado do corpo
+        quedaE = Queda(bracoE, antebracoE, 1f);
+        quedaD = Queda(bracoD, antebracoD, -1f);
         ultimaPos = raiz.position;
         cc = raiz.GetComponent<CharacterController>();
         trens = FindObjectsByType<TrainInteraction>(FindObjectsSortMode.None);
@@ -52,12 +84,31 @@ public class CorpoAnimado : MonoBehaviour
         if (anim != null) anim.enabled = false;
     }
 
-    private Transform Osso(string nome)
+    private Transform Osso(params string[] nomes)
     {
-        foreach (var t in GetComponentsInChildren<Transform>(true)) if (t.name == nome) return t;
-        Debug.LogWarning($"[CorpoAnimado] osso \"{nome}\" não encontrado em {name}");
+        var todos = GetComponentsInChildren<Transform>(true);
+        foreach (var nome in nomes)
+            foreach (var t in todos)
+                if (t.name == nome || t.name.EndsWith(":" + nome)) return t;
+        Debug.LogWarning($"[CorpoAnimado] osso \"{nomes[0]}\" não encontrado em {name}");
         return null;
     }
+
+    private float quedaE, quedaD;
+
+    // ângulo (em volta da frente do corpo) para o braço apontar para baixo, com uma folga para fora;
+    // braço que já está caído (o do Cândido) não mexe
+    private float Queda(Transform braco, Transform antebraco, float lado)
+    {
+        if (braco == null || antebraco == null || raiz == null) return 0f;
+        Vector3 dir = Vector3.ProjectOnPlane(antebraco.position - braco.position, raiz.forward);
+        if (dir.sqrMagnitude < 1e-6f) return 0f;
+        float a = Vector3.SignedAngle(dir, Vector3.down, raiz.forward);
+        if (Mathf.Abs(a) < 30f) return 0f;
+        return a - 10f * Mathf.Sign(a); // para 10° antes: o braço fica um pouco afastado do corpo
+    }
+
+    private static float Suave(float t) { t = Mathf.Clamp01(t); return t * t * (3f - 2f * t); }
 
     private void LateUpdate()
     {
@@ -77,51 +128,98 @@ public class CorpoAnimado : MonoBehaviour
             v = vc.magnitude;
             d = vc * dt;
         }
+        else if (cc == null) v = d.magnitude / dt; // sem CharacterController (pessoas da cena final): pela posição
         else v = 0f;
         if (v > 20f) v = 0f; // teleporte
-        vel = Mathf.Lerp(vel, v, 1f - Mathf.Exp(-12f * dt));
+        vel = Mathf.Lerp(vel, v, 1f - Mathf.Exp(-8f * dt));
 
+        // entra e sai do passo e da corrida aos poucos
         float alvoMistura = Mathf.Clamp01(vel / (velocidadeAndar * 0.5f));
         float alvoCorrida = Mathf.Clamp01((vel - velocidadeAndar) / Mathf.Max(0.1f, velocidadeCorrer - velocidadeAndar));
-        mistura = Mathf.MoveTowards(mistura, alvoMistura, dt * 5f);
-        corrida = Mathf.MoveTowards(corrida, alvoCorrida, dt * 4f);
+        mistura = Mathf.MoveTowards(mistura, alvoMistura, dt * 3f);
+        corrida = Mathf.MoveTowards(corrida, alvoCorrida, dt * 2.5f);
+        float m = Suave(mistura), r = Suave(corrida);
 
-        float passada = Mathf.Lerp(passadaAndando, passadaCorrendo, corrida);
+        float passada = Mathf.Lerp(passadaAndar, passadaCorrer, r);
         fase += d.magnitude / passada * Mathf.PI * 2f;
         fase = Mathf.Repeat(fase, Mathf.PI * 2f);
 
         for (int i = 0; i < ossos.Length; i++) if (ossos[i] != null) ossos[i].localRotation = bind[i];
 
-        Vector3 dir = raiz.right;
+        Vector3 dir = raiz.right, frente = raiz.forward;
+        Girar(bracoE, frente, quedaE);
+        Girar(bracoD, frente, quedaD);
         float s = Mathf.Sin(fase), c = Mathf.Cos(fase);
-        float coxa = Mathf.Lerp(coxaAndando, coxaCorrendo, corrida) * mistura;
-        float joelho = Mathf.Lerp(joelhoAndando, joelhoCorrendo, corrida) * mistura;
-        float braco = Mathf.Lerp(bracoAndando, bracoCorrendo, corrida) * mistura;
-        float cotovelo = cotoveloBase + cotoveloCorrendo * corrida * mistura;
+        float sb = Mathf.Sin(fase - 0.35f); // os braços vêm um pouco atrás das pernas
+        float coxa = Mathf.Lerp(coxaAndar, coxaCorrer, r) * m;
+        float joelho = Mathf.Lerp(joelhoAndar, joelhoCorrer, r) * m;
+        float braco = Mathf.Lerp(bracoAndar, bracoCorrer, r) * m;
+        float cotovelo = cotoveloParado + cotoveloCorrer * r * m;
 
-        // Pernas: ângulo negativo em volta do "direita" leva a perna para a frente
+        // Pernas: ângulo negativo em volta do "direita" leva a perna para a frente.
+        // O joelho dobra numa curva suave (sem o "estalo" do seno cortado).
         Girar(coxaE, dir, -coxa * s);
         Girar(coxaD, dir, coxa * s);
-        Girar(canelaE, dir, joelho * Mathf.Max(0f, c) + 4f * mistura);
-        Girar(canelaD, dir, joelho * Mathf.Max(0f, -c) + 4f * mistura);
-        Girar(peE, dir, -8f * mistura * Mathf.Max(0f, -s));
-        Girar(peD, dir, -8f * mistura * Mathf.Max(0f, s));
+        Girar(canelaE, dir, joelho * Suave(Mathf.Max(0f, c)) + 3f * m);
+        Girar(canelaD, dir, joelho * Suave(Mathf.Max(0f, -c)) + 3f * m);
+        Girar(peE, dir, -6f * m * Suave(Mathf.Max(0f, -s)));
+        Girar(peD, dir, -6f * m * Suave(Mathf.Max(0f, s)));
 
-        // Braços balançam ao contrário da perna do mesmo lado
-        Girar(bracoE, dir, braco * s);
-        Girar(bracoD, dir, -braco * s);
-        Girar(antebracoE, dir, -cotovelo - 8f * mistura * Mathf.Max(0f, -s));
-        Girar(antebracoD, dir, -cotovelo - 8f * mistura * Mathf.Max(0f, s));
+        // Arma: o braço direito vai à cintura (para trás) e volta para a frente segurando
+        float ts = TempoDesdeSacar;
+        float gesto = Segurando && ts < tempoSacar ? Mathf.Sin(Mathf.Clamp01(ts / tempoSacar) * Mathf.PI) : 0f;
+        float alvoSegurar = Segurando ? Suave((ts - momentoPegar) / Mathf.Max(0.05f, tempoSacar - momentoPegar)) : 0f;
+        segurar = Segurando ? alvoSegurar : Mathf.MoveTowards(segurar, 0f, dt * 5f);
 
-        // Tronco: inclina correndo, gira de leve com os passos, respira parado
-        float respira = Mathf.Sin(Time.time * 1.6f) * (1f - mistura);
-        Girar(spine, dir, -inclinarCorrendo * corrida * mistura);
-        Girar(spine, Vector3.up, 5f * s * mistura);
-        Girar(chest, dir, -1.2f * respira);
-        Girar(head, Vector3.up, -4f * s * mistura);
+        // Braços balançam ao contrário da perna do mesmo lado (o direito quase parado segurando a arma)
+        Girar(bracoE, dir, braco * sb);
+        Girar(bracoD, dir, -braco * sb * (1f - 0.75f * segurar) + 28f * gesto - 26f * segurar);
+        Girar(antebracoE, dir, -cotovelo - 6f * m * Suave(Mathf.Max(0f, -sb)));
+        Girar(antebracoD, dir, -cotovelo - 6f * m * Suave(Mathf.Max(0f, sb)) * (1f - segurar) - 18f * gesto - 48f * segurar);
 
-        // Sobe e desce a cada passo
-        float pulo = (Mathf.Abs(c) - 0.5f) * Mathf.Lerp(0.035f, 0.07f, corrida) * mistura;
+        // Golpe: o machado ergue e desce, a faca e o soco vão para a frente, o rifle dá um tranco
+        float tg = Time.time - inicioGolpe;
+        if (tg >= 0f && tg < 0.55f)
+        {
+            float volta = Suave((tg - 0.22f) / 0.3f);
+            if (tipoGolpe == "machado")
+            {
+                float sobe = Suave(tg / 0.14f) * (1f - Suave((tg - 0.14f) / 0.08f));
+                float desce = Suave((tg - 0.14f) / 0.08f) * (1f - volta);
+                Girar(bracoD, dir, -95f * sobe - 35f * desce);
+                Girar(antebracoD, dir, -50f * sobe + 30f * desce);
+                Girar(spine, dir, 5f * sobe - 10f * desce);
+                Girar(spine, Vector3.up, -12f * sobe + 10f * desce);
+            }
+            else if (tipoGolpe == "rifle")
+            {
+                float tranco = Mathf.Exp(-tg * 14f);
+                Girar(bracoD, dir, 10f * tranco);
+                Girar(spine, dir, 5f * tranco);
+            }
+            else
+            {
+                float est = Suave(tg / 0.09f) * (1f - Suave((tg - 0.15f) / 0.25f));
+                bool soco = tipoGolpe == "";
+                Girar(bracoD, dir, (soco ? -75f : -55f) * est);
+                Girar(antebracoD, dir, (soco ? -15f : 40f) * est);
+                Girar(spine, Vector3.up, 10f * est);
+            }
+        }
+
+        // Tronco: quadril e ombros giram ao contrário, inclina pouco correndo, respira parado
+        float respira = Mathf.Sin(Time.time * 1.5f) * (1f - m);
+        Girar(pelvis, Vector3.up, -4f * s * m);
+        Girar(pelvis, frente, 2f * s * m);
+        Girar(spine, dir, -inclinarCorrer * r * m);
+        Girar(spine, Vector3.up, 3f * s * m - 7f * gesto);
+        Girar(chest, dir, -1f * respira);
+        // a cabeça compensa o tronco: olha para a frente sem balançar
+        Girar(head, Vector3.up, -2f * s * m + 4f * gesto);
+        Girar(head, dir, inclinarCorrer * 0.6f * r * m);
+
+        // Sobe e desce a cada passo, numa onda suave (dois picos por ciclo)
+        float pulo = Mathf.Cos(2f * fase) * 0.5f * Mathf.Lerp(0.018f, 0.035f, r) * m;
         transform.localPosition = posModelo + new Vector3(0f, pulo + respira * 0.004f, 0f);
     }
 

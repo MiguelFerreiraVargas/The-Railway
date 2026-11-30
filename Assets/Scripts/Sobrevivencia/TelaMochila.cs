@@ -58,8 +58,8 @@ public class TelaMochila : MonoBehaviour
     {
         bool bloqueado = PauseMenu.IsPaused || Leitura.Aberta || MapaDoMundo.Aberto || (PlayerStats.Instance != null && PlayerStats.Instance.Morto);
         var kb = Keyboard.current;
-        // o Tab é da roda de armas quando ela existe (toque: mochila; segurar: armas)
-        bool tab = kb != null && kb[tecla].wasPressedThisFrame && RodaDeArmas.Instance == null;
+        // Tab (ou a tecla alternativa) abre e fecha a mochila
+        bool tab = kb != null && kb[tecla].wasPressedThisFrame;
         if (kb != null && !bloqueado && (tab || kb[teclaAlternativa].wasPressedThisFrame)) Mostrar(!Aberta);
         else if (Aberta && (bloqueado || (kb != null && kb.escapeKey.wasPressedThisFrame))) Mostrar(false);
 

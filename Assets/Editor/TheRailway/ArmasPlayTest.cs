@@ -178,7 +178,6 @@ public static class ArmasPlayTest
 
         var fpc = Object.FindFirstObjectByType<FirstPersonController>();
         var armas = ArmasDoJogador.Instance;
-        var roda = RodaDeArmas.Instance;
         if (fpc == null || armas == null) { if (Time.time > 4f) { Check(false, "jogador e armas na cena"); Fim(); } return; }
         var inv = PlayerInventory.Instance;
 
@@ -196,26 +195,17 @@ public static class ArmasPlayTest
                 var luz = new GameObject("Luz do teste").AddComponent<Light>();
                 luz.type = LightType.Point; luz.range = 3f; luz.intensity = 1.6f; luz.color = new Color(1f, 0.9f, 0.75f);
                 luz.transform.SetParent(Camera.main.transform, false); luz.transform.localPosition = new Vector3(0f, 0.3f, 0.1f);
-                Check(roda != null, "roda de armas criada");
                 Proximo();
                 break;
 
-            case 1: // roda: abre, passa por todas, escolhe o machado
-                if (Uma(0.3f, true)) { Gravar("1_roda_de_armas"); }
-                if (Uma(0.6f, true)) { roda.Abrir(); Check(RodaDeArmas.Aberta && Time.timeScale < 0.5f, $"Tab segurado: roda aberta e tempo lento ({Time.timeScale:0.00})"); }
-                if (Uma(1.2f, true)) roda.Escolher(1);
-                if (Uma(1.8f, true)) roda.Escolher(2);
-                if (Uma(2.4f, true)) roda.Escolher(3);
-                if (Uma(3.0f, true)) roda.Escolher(4);
-                if (Uma(3.6f, true)) roda.Escolher(0);
-                if (Uma(4.2f, true)) roda.Escolher(2);
-                if (Uma(5.0f, true))
-                {
-                    roda.Fechar(true);
-                    Check(!RodaDeArmas.Aberta && Mathf.Approximately(Time.timeScale, 1f), "soltou o Tab: roda fecha e o tempo volta");
-                    Check(armas.Equipada == "machado" && LanternaNaMao.Guardada, "escolheu o machado: lanterna para a mochila");
-                }
-                if (Uma(6.4f, true)) { Parar(); Proximo(); }
+            case 1: // teclas 1 a 4: passa pelas armas e fica com o machado (não tem mais roda de armas)
+                if (Uma(0.3f, true)) { Gravar("1_troca_de_armas"); }
+                if (Uma(0.6f, true)) armas.Equipar("faca");
+                if (Uma(1.2f, true)) armas.Equipar("rifle");
+                if (Uma(1.8f, true)) armas.Equipar("");
+                if (Uma(2.4f, true)) armas.Equipar("machado");
+                if (Uma(3.0f, true)) Check(armas.Equipada == "machado" && LanternaNaMao.Guardada, "escolheu o machado: lanterna para a mochila");
+                if (Uma(3.6f, true)) { Parar(); Proximo(); }
                 break;
 
             case 2: // machado: parado, dois golpes, andando
@@ -307,7 +297,6 @@ public static class ArmasPlayTest
     {
         Parar();
         ModoCamera.MoverTeste = null;
-        if (RodaDeArmas.Aberta) RodaDeArmas.Instance?.Fechar(false);
         log.AppendLine($"== fim: {falhas} falha(s), {erros} erro(s) no console ==");
         Directory.CreateDirectory(Folder);
         File.WriteAllText(Path.Combine(Folder, "armastest.txt"), log.ToString());
