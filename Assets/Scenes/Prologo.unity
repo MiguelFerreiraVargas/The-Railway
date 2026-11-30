@@ -56910,8 +56910,6 @@ GameObject:
   - component: {fileID: 1367237294}
   - component: {fileID: 1367237293}
   - component: {fileID: 1367237292}
-  - component: {fileID: 1367237291}
-  - component: {fileID: 1367237290}
   - component: {fileID: 1367237289}
   m_Layer: 8
   m_Name: PlayerCapsule
@@ -56951,30 +56949,6 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::AderirAoChao
   distanciaMaxima: 0.45
---- !u!114 &1367237290
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1367237287}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 0}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::PlayerStamina
---- !u!114 &1367237291
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1367237287}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 0}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::PlayerArmActions
 --- !u!114 &1367237292
 MonoBehaviour:
   m_ObjectHideFlags: 0

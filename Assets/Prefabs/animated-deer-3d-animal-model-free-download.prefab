@@ -1365,9 +1365,6 @@ PrefabInstance:
       addedObject: {fileID: 558069628022669239}
     - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: ef23b55af2fb5194aadcbd508c347fa8, type: 3}
       insertIndex: -1
-      addedObject: {fileID: 8098188148299042795}
-    - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: ef23b55af2fb5194aadcbd508c347fa8, type: 3}
-      insertIndex: -1
       addedObject: {fileID: 946386049059909388}
     - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: ef23b55af2fb5194aadcbd508c347fa8, type: 3}
       insertIndex: -1
@@ -1403,32 +1400,6 @@ NavMeshAgent:
   m_BaseOffset: 0
   m_WalkableMask: 4294967295
   m_ObstacleAvoidanceType: 4
---- !u!114 &8098188148299042795
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1465431697729808953}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: e15737f6ffb9bdb4a847eef19ffc77b8, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::Animal
-  agent: {fileID: 558069628022669239}
-  animator: {fileID: 5877428324930463066}
-  maxHealth: 50
-  walkSpeed: 1.5
-  rotationSpeed: 5
-  minWalkDistance: 5
-  maxWalkDistance: 12
-  idleMinTime: 2
-  idleMaxTime: 5
-  walkMinTime: 4
-  walkMaxTime: 10
-  sampleDistance: 10
-  meatPrefab: {fileID: 0}
-  disappearTime: 2
 --- !u!65 &946386049059909388
 BoxCollider:
   m_ObjectHideFlags: 0

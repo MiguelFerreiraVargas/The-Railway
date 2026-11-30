@@ -201,6 +201,104 @@ public static class MenuAutoRunner
             return;
         }
 
+        if (command == "checagembuild")
+        {
+            File.Delete(CommandFile);
+            ChecagemBuild.Rodar();
+            return;
+        }
+
+        if (command == "perftest")
+        {
+            File.Delete(CommandFile);
+            PerfTest.Start();
+            return;
+        }
+
+        if (command.StartsWith("podar:ver:") || command.StartsWith("podar:aplicar:"))
+        {
+            File.Delete(CommandFile);
+            bool aplicar = command.StartsWith("podar:aplicar:");
+            Limpeza.PodarPasta(command.Substring(command.IndexOf(':', 6) + 1).Trim(), aplicar);
+            return;
+        }
+
+        if (command == "limpeza:ver" || command == "limpeza:aplicar")
+        {
+            File.Delete(CommandFile);
+            Limpeza.Rodar(command == "limpeza:aplicar");
+            WriteStatus(new StringBuilder("limpeza feita: Temp/TheRailway/limpeza.txt"));
+            return;
+        }
+
+        if (command == "auditoria")
+        {
+            File.Delete(CommandFile);
+            Auditoria.Rodar();
+            return;
+        }
+
+        if (command == "tremtest")
+        {
+            File.Delete(CommandFile);
+            TremTest.Start();
+            return;
+        }
+
+        if (command == "fogueirafix")
+        {
+            File.Delete(CommandFile);
+            var flog = new StringBuilder();
+            flog.AppendLine($"comando: fogueirafix  ({DateTime.Now:HH:mm:ss})");
+            if (EditorSceneManager.GetActiveScene().path != IsometricoBuilder.ScenePath) EditorSceneManager.OpenScene(IsometricoBuilder.ScenePath, OpenSceneMode.Single);
+            SistemasBuilder.EndireitarFogueira(flog);
+            flog.AppendLine("ok");
+            WriteStatus(flog);
+            return;
+        }
+
+        if (command == "limitetest")
+        {
+            File.Delete(CommandFile);
+            LimiteTest.Start();
+            return;
+        }
+
+        if (command == "musicatest")
+        {
+            File.Delete(CommandFile);
+            MusicaTest.Start();
+            return;
+        }
+
+        if (command == "finaltest")
+        {
+            File.Delete(CommandFile);
+            FinalTest.Start();
+            return;
+        }
+
+        if (command == "arvoretest")
+        {
+            File.Delete(CommandFile);
+            ArvoreTest.Start();
+            return;
+        }
+
+        if (command == "chaotest")
+        {
+            File.Delete(CommandFile);
+            ChaoTest.Start();
+            return;
+        }
+
+        if (command == "camtest")
+        {
+            File.Delete(CommandFile);
+            CamTest.Start();
+            return;
+        }
+
         if (command == "funcs")
         {
             File.Delete(CommandFile);
