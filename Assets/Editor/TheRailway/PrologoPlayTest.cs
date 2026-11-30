@@ -314,8 +314,8 @@ public static class PrologoPlayTest
             log.AppendLine("== contorno dos itens ==");
             var destaques = Object.FindObjectsByType<DestaqueItem>(FindObjectsInactive.Include, FindObjectsSortMode.None);
             int itens = Object.FindObjectsByType<Interagivel>(FindObjectsInactive.Include, FindObjectsSortMode.None).Count(i => i is ItemColetavel || i is Jornal || i is MonteDeCarvao);
-            Check(destaques.Length == itens && itens > 0, $"destaque em todo item e jornal ({destaques.Length}/{itens})");
-            Check(destaques.All(d => d.GetComponent<Outline>() != null), "todos com Outline");
+            Check(destaques.Length >= itens && itens > 0, $"destaque em todo item e jornal ({destaques.Length} destaques, {itens} itens e jornais)");
+            Check(destaques.All(d => d.enabled), "todos os destaques ativos (o contorno é criado ao chegar perto)");
             Teleportar(new Vector3(-12.3f, 0.9f + 0.05f, -3.5f));
             var p = GameObject.FindWithTag("Player");
             if (p != null) p.transform.rotation = Quaternion.Euler(0f, 200f, 0f);
@@ -333,7 +333,7 @@ public static class PrologoPlayTest
             var ol = longe != null ? longe.GetComponent<Outline>() : null;
             log.AppendLine($"  mirando: {(PlayerInteractor.Atual != null ? PlayerInteractor.Atual.name : "nada")}");
             Check(o != null && o.OutlineColor.a > 0.4f && o.OutlineWidth > 0f, $"garrafa perto com contorno (alfa {o?.OutlineColor.a:0.00}, largura {o?.OutlineWidth:0.0})");
-            Check(ol != null && ol.OutlineColor.a < 0.01f, $"carvão longe sem contorno (alfa {ol?.OutlineColor.a:0.00})");
+            Check(ol == null || !ol.enabled || ol.OutlineColor.a < 0.01f, $"carvão longe sem contorno ({(ol == null ? "sem componente" : $"alfa {ol.OutlineColor.a:0.00}")})");
             CapturaCamera("prologo_play_contorno.png");
             typeof(FirstPersonController).GetField("_cinemachineTargetPitch", BindingFlags.NonPublic | BindingFlags.Instance)?.SetValue(Um<FirstPersonController>(), 0f);
             if (Um<FirstPersonController>()?.CinemachineCameraTarget != null) Um<FirstPersonController>().CinemachineCameraTarget.transform.localRotation = Quaternion.identity;

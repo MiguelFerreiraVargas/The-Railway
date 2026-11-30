@@ -81,6 +81,12 @@ public class Fogueira : Interagivel, ISaveState
         AtualizarVisual();
     }
 
+    private void Awake()
+    {
+        // o rótulo da carne sai de dentro da fogueira: o contorno da fogueira não pode pegar o texto
+        if (rotulo != null) rotulo.transform.SetParent(transform.parent, true);
+    }
+
     private void Start()
     {
         AtualizarVisual();

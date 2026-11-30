@@ -14,6 +14,11 @@ public class PlayerInteractor : MonoBehaviour
     [SerializeField] private LayerMask camadas = ~0;
     [Tooltip("Na isométrica: raio em volta do Cândido em que as coisas podem ser usadas.")]
     [SerializeField] private float alcanceIsometrico = 2.1f;
+    [Tooltip("Na isométrica: distância máxima (m) do Cândido até a coisa com o mouse em cima para poder usar.")]
+    [SerializeField] private float alcanceMouse = 2.4f;
+
+    /// <summary>Coisa com o mouse em cima, mas longe demais para usar (o aviso pede para chegar mais perto).</summary>
+    public static Interagivel Longe { get; private set; }
 
     private Vector2 posAvisoOriginal;
     private readonly Collider[] pertos = new Collider[64];
@@ -21,6 +26,9 @@ public class PlayerInteractor : MonoBehaviour
     private void Awake()
     {
         if (aviso != null) posAvisoOriginal = ((RectTransform)aviso.transform).anchoredPosition;
+        // painel com foto, nome e efeitos do item que está perto
+        var painel = gameObject.AddComponent<PainelDoItem>();
+        painel.fonte = avisoTexto != null ? avisoTexto.font : null;
     }
 
     public static Interagivel Atual { get; private set; }
@@ -31,6 +39,7 @@ public class PlayerInteractor : MonoBehaviour
     private void Update()
     {
         Atual = null;
+        Longe = null;
         bool bloqueado = PauseMenu.IsPaused || LoadingScreen.IsLoading || (PlayerStats.Instance != null && PlayerStats.Instance.Morto) || Leitura.Aberta;
         var cam = Camera.main;
 
@@ -45,7 +54,7 @@ public class PlayerInteractor : MonoBehaviour
         }
         else if (!bloqueado && cam != null && iso)
         {
-            Atual = MaisProximo(modo.transform);
+            Atual = PeloMouse(cam, modo.transform);
         }
         else if (!bloqueado && cam != null)
         {
@@ -53,8 +62,9 @@ public class PlayerInteractor : MonoBehaviour
             Atual = PelaMira(ray);
         }
 
-        if (aviso != null) aviso.alpha = Mathf.MoveTowards(aviso.alpha, Atual != null ? 1f : 0f, Time.unscaledDeltaTime * 8f);
+        if (aviso != null) aviso.alpha = Mathf.MoveTowards(aviso.alpha, Atual != null || Longe != null ? 1f : 0f, Time.unscaledDeltaTime * 8f);
         if (Atual != null && avisoTexto != null) avisoTexto.text = $"<color=#FFB040>[E]</color>  {Atual.Texto}";
+        else if (Longe != null && avisoTexto != null) avisoTexto.text = $"<color=#8A8A8A>{Longe.Texto}  -  CHEGUE MAIS PERTO</color>";
         PosicionarAviso(iso && cam != null ? modo.transform : null, cam);
 
         if (Atual != null && Apertou())
@@ -102,6 +112,38 @@ public class PlayerInteractor : MonoBehaviour
 
     private static readonly System.Collections.Generic.IComparer<RaycastHit> Comparer =
         System.Collections.Generic.Comparer<RaycastHit>.Create((a, b) => a.distance.CompareTo(b.distance));
+
+    private readonly RaycastHit[] debaixoDoMouse = new RaycastHit[24];
+
+    // Isométrica: o que o mouse está em cima (mesmo alvo do painel). Sem nada debaixo do mouse, não há o que pegar.
+    private Interagivel PeloMouse(Camera cam, Transform jogador)
+    {
+        Vector2? m = PainelDoItem.MouseTeste ?? (Mouse.current != null ? Mouse.current.position.ReadValue() : (Vector2?)null);
+        if (m == null) return null;
+        Vector2 p = m.Value;
+        if (p.x < 0f || p.y < 0f || p.x > Screen.width || p.y > Screen.height) return null;
+
+        var ray = cam.ScreenPointToRay(p);
+        int n = Physics.RaycastNonAlloc(ray, debaixoDoMouse, 60f, camadas, QueryTriggerInteraction.Collide);
+        System.Array.Sort(debaixoDoMouse, 0, n, Comparer);
+        for (int i = 0; i < n; i++)
+        {
+            var col = debaixoDoMouse[i].collider;
+            if (col == null || col.transform.IsChildOf(jogador)) continue;
+            var it = col.GetComponentInParent<Interagivel>();
+            if (it != null && it.Disponivel)
+            {
+                // só dá para usar de perto: mede até a borda da coisa (o trem e o monte de carvão são grandes)
+                Vector3 peito = jogador.position + Vector3.up * 0.9f;
+                Vector3 borda = col.bounds.ClosestPoint(peito);
+                Vector3 d = borda - peito; d.y = Mathf.Max(0f, Mathf.Abs(d.y) - 0.9f);
+                if (d.magnitude > alcanceMouse) { Longe = it; return null; }
+                return it;
+            }
+            if (!col.isTrigger) return null; // parede, árvore, chão na frente do item
+        }
+        return null;
+    }
 
     // Isométrica: o que estiver mais perto e mais de frente para o Cândido
     private Interagivel MaisProximo(Transform jogador)

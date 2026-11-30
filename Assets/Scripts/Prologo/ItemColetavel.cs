@@ -23,6 +23,7 @@ public class ItemColetavel : Interagivel
     }
 
     public string ItemId => itemId;
+    public int Quantidade => quantidade;
 
     private IEnumerator Start()
     {
