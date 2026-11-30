@@ -124,7 +124,7 @@ public static partial class EstruturasBuilder
                 // o andar de cima também tem coisas
                 var e2 = t.GetComponent<Estrutura>();
                 var cima = e2.pisos.FirstOrDefault(c => c != null && c.name == "Piso de Cima A");
-                if (cima != null) Mobiliar(t, pl.tipo, rnd, pl.nome + " Cima", cima, new[] { Colchao, Colchao, Armario, EstanteVelha, Caixa, Caixote, Caixa, CadeiraVelha }, 4);
+                if (cima != null) Mobiliar(t, pl.tipo, rnd, pl.nome + " Cima", cima, new[] { Colchao, CriadoVnb, Armario, Caixa }, 4);
             }
             estruturasFeitas.Add(t);
         }
@@ -143,11 +143,78 @@ public static partial class EstruturasBuilder
             estruturasFeitas.Add(domOriginal.transform);
         }
 
+        PaginasStephenson();
         ZonasSemArvores();
 
         EditorSceneManager.MarkSceneDirty(scene);
         EditorSceneManager.SaveScene(scene);
         log.AppendLine("cena salva: " + IsometricoBuilder.ScenePath);
+    }
+
+    // ================================================================== páginas sobre George Stephenson
+
+    // Páginas 2 a 9 do almanaque (a 1 fica no Dom): uma por casa, casa velha e mercadinho, no chão perto da entrada.
+    private static void PaginasStephenson()
+    {
+        var papel = AssetDatabase.LoadAssetAtPath<Material>("Assets/Scenes/Prologo/Papel.mat");
+        var lugares = estruturasFeitas.Where(t => t != null && t.name != "Dom" && !t.name.StartsWith("Vagao") && t.GetComponent<Estrutura>() != null).ToList();
+        int n = 0;
+        foreach (var casa in lugares)
+        {
+            if (n >= Stephenson.Paginas.Length) break;
+            var est = casa.GetComponent<Estrutura>();
+            var velho = casa.Find("Pagina Stephenson");
+            if (velho != null) Object.DestroyImmediate(velho.gameObject);
+            if (est.pisos == null || est.pisos.Length == 0 || est.pisos[0] == null) continue;
+            var de = casa.Find("Dentro");
+            var en = casa.Find("Entrada");
+            Vector3 origem = de != null ? de.position : est.pisos[0].bounds.center;
+            float pisoY = est.pisos[0].bounds.max.y;
+            pisoDaVez = null;
+
+            // procura em volta do "Dentro" um lugar de chão livre, dentro da casa, fora do caminho da porta
+            Vector3? achou = null;
+            for (float r = 0.8f; r < 4.5f && achou == null; r += 0.35f)
+                for (int k = 0; k < 16 && achou == null; k++)
+                {
+                    float ang = k * Mathf.PI * 2f / 16f + r;
+                    var q = new Vector3(origem.x + Mathf.Cos(ang) * r, pisoY, origem.z + Mathf.Sin(ang) * r);
+                    if (!DentroDe(casa, est, q)) continue;
+                    if (en != null && NoChao(en.position - q).magnitude < 1.6f) continue;
+                    if (!Livre(q + Vector3.up * 0.25f, new Vector3(0.3f, 0.22f, 0.3f), Quaternion.identity, casa, null)) continue;
+                    achou = q;
+                }
+            if (achou == null) { log.AppendLine($"AVISO: sem chão livre para a página de Stephenson em {casa.name}"); continue; }
+
+            var pag = Stephenson.Paginas[n];
+            int numero = n + 2;
+            var go = new GameObject("Pagina Stephenson");
+            go.transform.SetParent(casa, true);
+            go.transform.SetPositionAndRotation(achou.Value + Vector3.up * 0.07f, Quaternion.Euler(0f, (numero * 47f) % 360f, 0f));
+            go.transform.localScale = new Vector3(1f / casa.lossyScale.x, 1f / casa.lossyScale.y, 1f / casa.lossyScale.z);
+            var bc = go.AddComponent<BoxCollider>();
+            bc.isTrigger = true; bc.size = new Vector3(0.5f, 0.15f, 0.4f);
+            var folha = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            Object.DestroyImmediate(folha.GetComponent<Collider>());
+            folha.name = "Folha";
+            folha.transform.SetParent(go.transform, false);
+            folha.transform.localPosition = new Vector3(0f, -0.06f, 0f);
+            folha.transform.localScale = new Vector3(0.3f, 0.01f, 0.4f);
+            if (papel != null) folha.GetComponent<Renderer>().sharedMaterial = papel;
+            var j = go.AddComponent<Jornal>();
+            var so = new SerializedObject(j);
+            so.FindProperty("acao").stringValue = "LER";
+            so.FindProperty("nomeJornal").stringValue = Stephenson.Almanaque;
+            so.FindProperty("data").stringValue = $"George Stephenson - página {numero} de {Stephenson.TotalPaginas}";
+            so.FindProperty("manchete").stringValue = pag.manchete;
+            so.FindProperty("corpo").stringValue = pag.corpo;
+            so.FindProperty("flag").stringValue = Stephenson.Flag(numero);
+            so.FindProperty("falaDepois").stringValue = pag.fala;
+            so.ApplyModifiedPropertiesWithoutUndo();
+            log.AppendLine($"{casa.name}: página {numero} de Stephenson (\"{pag.manchete}\")");
+            n++;
+        }
+        if (n < Stephenson.Paginas.Length) log.AppendLine($"AVISO: só {n} de {Stephenson.Paginas.Length} páginas de Stephenson colocadas");
     }
 
     // ================================================================== tipos de estrutura
@@ -480,8 +547,8 @@ public static partial class EstruturasBuilder
     {
         switch (tipo)
         {
-            case Tipo.Casa: return new[] { Geladeira, Armario, Colchao, Sofa, MesaPequena, CadeiraVelha, Banco, Caixa, Caixote, Lixeira, Caixa, MesinhaVnb, CriadoVnb, GaveteiroVnb, BancoVnb, CadeiraVnb };
-            case Tipo.CasaVelha: return new[] { Mesa, Bancada, GeladeiraVelha, Armario, EstanteVelha, Estante, Freezer, Sofa, Colchao, Colchao, Cadeira, CadeiraVelha, Caixa, Caixote, Caixa, Barril, Lixeira, CamaVnb, GuardaRoupaVnb, EstanteVnb, SofaVnb, MesaRedondaVnb, GaveteiroVnb, CriadoVnb };
+            case Tipo.Casa: return new[] { MesinhaVnb, CriadoVnb, GaveteiroVnb, CadeiraVnb, Geladeira, Armario, Caixa };
+            case Tipo.CasaVelha: return new[] { CamaVnb, GuardaRoupaVnb, SofaVnb, EstanteVnb, MesaRedondaVnb, CadeiraVnb, GaveteiroVnb, GeladeiraVelha, Bancada, Caixote, Barril };
             case Tipo.Mercadinho: return new[] { Caixa, Caixote, Caixa, Barril };
             default: return new Movel[0];
         }
@@ -560,7 +627,7 @@ public static partial class EstruturasBuilder
 
         int qtd = qtdSuprimentos >= 0 ? qtdSuprimentos : tipo == Tipo.Mercadinho ? 11 : tipo == Tipo.CasaVelha ? 8 : 5;
         int itens = Suprimentos(sup, casa, est, nome, qtd, superficies, pontos, evitar, pisoY, rnd);
-        int enfeites = Enfeites(casa, est, tipo == Tipo.Mercadinho ? 3 : tipo == Tipo.CasaVelha ? 6 : 4, superficies, pontos, evitar, pisoY, rnd);
+        int enfeites = Enfeites(casa, est, tipo == Tipo.Mercadinho ? 3 : tipo == Tipo.CasaVelha ? 2 : 1, superficies, pontos, evitar, pisoY, rnd);
         int fora = pisoEscolhido == null ? Arredores(casa, tipo, rnd) : 0;
         log.AppendLine($"{nome}: {postos} móveis, {itens} suprimentos, {enfeites} enfeites, {fora} coisas do lado de fora");
         pisoDaVez = null;
@@ -754,7 +821,7 @@ public static partial class EstruturasBuilder
         var velho = casa.Find("Do Lado de Fora");
         if (velho != null) Object.DestroyImmediate(velho.gameObject);
         var pai = new GameObject("Do Lado de Fora").transform; pai.SetParent(casa, true);
-        var lista = new List<string> { "Barril", "Saco de Lixo", "Saco de Lixo", "Papelao", "Ar Condicionado", "Caixote" };
+        var lista = new List<string> { "Barril", "Saco de Lixo", "Papelao", "Ar Condicionado", "Caixote" };
         if (tipo == Tipo.Mercadinho) lista.AddRange(new[] { "Cacamba", "Saco de Lixo", "Barril" });
         if (rnd.Next(2) == 0) lista.Remove("Caixote");
         var b = BoundsDe(casa);

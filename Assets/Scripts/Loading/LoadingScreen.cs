@@ -88,8 +88,9 @@ public class LoadingScreen : MonoBehaviour
         float Elapsed() => Time.realtimeSinceStartup - started;
 
         if (group != null) group.alpha = 1f;
+        // dicas do jogo + curiosidades sobre George Stephenson (o tema do jogo), meio a meio
         if (tipText != null && tips != null && tips.Length > 0)
-            tipText.text = tips[Random.Range(0, tips.Length)];
+            tipText.text = Random.value < 0.5f ? tips[Random.Range(0, tips.Length)] : Stephenson.Curiosidades[Random.Range(0, Stephenson.Curiosidades.Length)];
 
         // 1) Carrega a cena em segundo plano (0% a 40%)
         SetStatus("CARREGANDO A CENA");

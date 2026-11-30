@@ -395,6 +395,10 @@ public static partial class EstruturasBuilder
             case "Geladeira Velha":
             case "Freezer": FazerRecipiente(movel, Recipiente.Tipo.Geladeira, chave, $"movel{indice}", 0, 2); break;
             case "Armario":
+            case "Guarda-roupa":
+            case "Gaveteiro":
+            case "Criado-mudo":
+            case "Estante de Sala":
             case "Estante Velha":
             case "Estante": FazerRecipiente(movel, Recipiente.Tipo.Armario, chave, $"movel{indice}", 0, 2); break;
             case "Caixote":
