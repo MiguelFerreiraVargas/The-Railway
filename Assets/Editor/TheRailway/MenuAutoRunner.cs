@@ -201,6 +201,118 @@ public static class MenuAutoRunner
             return;
         }
 
+        if (command.StartsWith("radioprologo"))
+        {
+            File.Delete(CommandFile);
+            float giro = command.Contains(":") ? float.Parse(command.Substring(command.IndexOf(':') + 1), System.Globalization.CultureInfo.InvariantCulture) : 0f;
+            RadioPrologo.Rodar(giro);
+            return;
+        }
+
+        if (command == "copiacena")
+        {
+            File.Delete(CommandFile);
+            var cena = UnityEditor.SceneManagement.EditorSceneManager.GetActiveScene();
+            UnityEditor.SceneManagement.EditorSceneManager.SaveScene(cena, "Temp/TheRailway/copia_cena.unity", true);
+            File.WriteAllText("Temp/TheRailway/copiacena.txt", cena.path + " dirty " + cena.isDirty);
+            return;
+        }
+
+        if (command.StartsWith("prologolayout"))
+        {
+            File.Delete(CommandFile);
+            var partes = command.Split(':');
+            if (partes.Length >= 3)
+            {
+                PrologoBuilder.GiroVaso = float.Parse(partes[1], System.Globalization.CultureInfo.InvariantCulture);
+                PrologoBuilder.GiroPia = float.Parse(partes[2], System.Globalization.CultureInfo.InvariantCulture);
+            }
+            var sbl = new StringBuilder();
+            PrologoBuilder.AjustarLayout(sbl);
+            PrologoFotos.Rodar();
+            File.WriteAllText("Temp/TheRailway/prologolayout.txt", sbl.ToString());
+            return;
+        }
+
+        if (command == "prologoassets")
+        {
+            File.Delete(CommandFile);
+            var sba = new StringBuilder();
+            PrologoBuilder.MelhorarAssets(sba);
+            File.WriteAllText("Temp/TheRailway/prologoassets.txt", sba.ToString());
+            return;
+        }
+
+        if (command == "eventos")
+        {
+            File.Delete(CommandFile);
+            var sbe = new StringBuilder();
+            try { SistemasBuilder.SoEventos(sbe); } catch (System.Exception e) { sbe.AppendLine("ERRO: " + e); }
+            File.WriteAllText("Temp/TheRailway/eventos.txt", sbe.ToString());
+            return;
+        }
+
+        if (command == "paginas")
+        {
+            File.Delete(CommandFile);
+            DiagPaginas.Rodar();
+            return;
+        }
+
+        if (command == "fotobiscoito")
+        {
+            File.Delete(CommandFile);
+            var sbf = new StringBuilder();
+            int k = 0;
+            foreach (var it in UnityEngine.Object.FindObjectsByType<ItemColetavel>(FindObjectsSortMode.None))
+            {
+                if (it.ItemId != "biscoito" || k >= 2) continue;
+                var c = it.GetComponent<Renderer>().bounds.center;
+                PrologoFotos.Foto($"biscoito_{++k}", c + it.transform.right * 0.28f + it.transform.forward * 0.22f + Vector3.up * 0.26f, c);
+                sbf.AppendLine($"{it.name} em {c:F2}, colisor {it.GetComponent<BoxCollider>()?.size:F2}");
+            }
+            File.WriteAllText("Temp/TheRailway/fotobiscoito.txt", sbf.ToString());
+            return;
+        }
+
+        if (command == "fotopacote")
+        {
+            File.Delete(CommandFile);
+            try { PacoteDeBiscoito.Foto(); File.WriteAllText("Temp/TheRailway/fotopacote.txt", "ok"); }
+            catch (System.Exception e) { File.WriteAllText("Temp/TheRailway/fotopacote.txt", "ERRO: " + e); }
+            return;
+        }
+
+        if (command == "biscoito")
+        {
+            File.Delete(CommandFile);
+            var sbb = new StringBuilder();
+            try { PacoteDeBiscoito.Rodar(sbb); } catch (System.Exception e) { sbb.AppendLine("ERRO: " + e); }
+            File.WriteAllText("Temp/TheRailway/biscoito.txt", sbb.ToString());
+            return;
+        }
+
+        if (command == "fotoprologo")
+        {
+            File.Delete(CommandFile);
+            PrologoFotos.Rodar();
+            return;
+        }
+
+        if (command == "diagkit")
+        {
+            File.Delete(CommandFile);
+            DiagKit.Rodar();
+            return;
+        }
+
+        if (command == "documentos" || command == "documentos:corrigir")
+        {
+            File.Delete(CommandFile);
+            Documentos.Rodar(command == "documentos:corrigir");
+            return;
+        }
+
         if (command == "checagembuild")
         {
             File.Delete(CommandFile);
@@ -289,6 +401,34 @@ public static class MenuAutoRunner
         {
             File.Delete(CommandFile);
             ChaoTest.Start();
+            return;
+        }
+
+        if (command == "subirtest")
+        {
+            File.Delete(CommandFile);
+            SubirTest.Start();
+            return;
+        }
+
+        if (command == "eventostest")
+        {
+            File.Delete(CommandFile);
+            EventosTest.Start();
+            return;
+        }
+
+        if (command == "posearmas")
+        {
+            File.Delete(CommandFile);
+            PoseArmasTest.Start();
+            return;
+        }
+
+        if (command == "copatest")
+        {
+            File.Delete(CommandFile);
+            CopaTest.Start();
             return;
         }
 
