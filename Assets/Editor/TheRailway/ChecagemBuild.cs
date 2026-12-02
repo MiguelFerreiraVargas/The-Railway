@@ -49,6 +49,23 @@ public static class ChecagemBuild
         }
         else sb.AppendLine($"shader URP/Unlit: {(unlit != null ? "já garantido no build" : "NÃO ACHADO")}");
 
+        // 2b. a variante transparente do URP Lit (árvores que ficam transparentes na isométrica)
+        var lit = Shader.Find("Universal Render Pipeline/Lit");
+        const string refLit = "Assets/Resources/Shaders/Referencia URP Lit Transparente.mat";
+        if (lit != null && AssetDatabase.LoadAssetAtPath<Material>(refLit) == null)
+        {
+            Directory.CreateDirectory("Assets/Resources/Shaders");
+            var m = new Material(lit);
+            m.SetFloat("_Surface", 1f); m.SetFloat("_Blend", 0f); m.SetFloat("_ZWrite", 0f);
+            m.SetOverrideTag("RenderType", "Transparent");
+            m.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            m.renderQueue = 3000;
+            AssetDatabase.CreateAsset(m, refLit);
+            AssetDatabase.SaveAssets();
+            sb.AppendLine($"shader URP/Lit transparente: material de referência criado em {refLit}");
+        }
+        else sb.AppendLine($"shader URP/Lit transparente: {(lit != null ? "já garantido no build" : "NÃO ACHADO")}");
+
         // 3. cenas e player
         var cenas = EditorBuildSettings.scenes;
         sb.AppendLine($"cenas no build: {string.Join(", ", cenas.Where(c => c.enabled).Select(c => Path.GetFileNameWithoutExtension(c.path)))} " +
