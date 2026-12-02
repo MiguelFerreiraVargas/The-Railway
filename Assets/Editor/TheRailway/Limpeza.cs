@@ -41,7 +41,7 @@ public static class Limpeza
         "Assets/Scripts/DoorInteraction.cs", "Assets/Scripts/Itemdatabase.cs", "Assets/Scripts/Menu/LoadPanel.cs",
         "Assets/Scripts/Menu/MainMenuController.cs", "Assets/Scripts/MenuCard.cs", "Assets/Scripts/NarrativeTrigger.cs",
         "Assets/Scripts/Player/BarraSanidade.cs", "Assets/Scripts/Player/HotbarUI.cs", "Assets/Scripts/Player/InventoryUI.cs",
-        "Assets/Editor/TheRailway/DiagTrem.cs", "Assets/Editor/TheRailway/TremFoto.cs", "Assets/Scripts/Combate/RodaDeArmas.cs",
+        "Assets/Editor/TheRailway/DiagTrem.cs", "Assets/Editor/TheRailway/TremFoto.cs",
     };
 
     public static void Rodar(bool aplicar)
