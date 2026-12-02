@@ -37,6 +37,9 @@ public class MapaDoMundo : MonoBehaviour
     private RectTransform marcaJogador, marcaTrem, marcaBase;
     private TMP_Text rodape;
     private readonly List<(MonteDeCarvao monte, RectTransform rt, Image cor, TMP_Text texto)> marcas = new List<(MonteDeCarvao, RectTransform, Image, TMP_Text)>();
+    // páginas de Stephenson ainda não lidas (papelzinho branco no mapa)
+    private readonly List<(Jornal pagina, RectTransform rt)> marcasPaginas = new List<(Jornal, RectTransform)>();
+    private static readonly Color CorPagina = new Color(0.97f, 0.94f, 0.82f);
     private Sprite circulo, seta;
     private Transform trem;
     private float alvo;
@@ -83,6 +86,17 @@ public class MapaDoMundo : MonoBehaviour
 
         // montes novos (ou que sumiram) refazem a lista
         if (marcas.Count != MonteDeCarvao.Todos.Count) RefazerMontes();
+        int paginas = 0;
+        foreach (var j in Jornal.Todos) if (j != null && j.PaginaStephenson) paginas++;
+        if (marcasPaginas.Count != paginas) RefazerPaginas();
+        var maisPerto = Jornal.PaginaMaisPerto(jogador, out _);
+        foreach (var (pag, rt) in marcasPaginas)
+        {
+            if (pag == null) continue;
+            rt.gameObject.SetActive(!pag.Lido);
+            rt.anchoredPosition = NoMapa(pag.transform.position);
+            rt.localScale = Vector3.one * (pag == maisPerto ? 1f + 0.3f * Mathf.Abs(Mathf.Sin(Time.unscaledTime * 4f)) : 1f);
+        }
         foreach (var (monte, rt, cor, texto) in marcas)
         {
             if (monte == null) continue;
@@ -119,6 +133,28 @@ public class MapaDoMundo : MonoBehaviour
         rodape.text = perto != null
             ? $"{comCarvao} montes com carvão   ·   o mais perto está a {Mathf.RoundToInt(dist / 10f) * 10} m"
             : "não sobrou carvão nos montes conhecidos";
+        int faltam = 0;
+        foreach (var j in Jornal.Todos) if (j != null && j.PaginaStephenson && !j.Lido) faltam++;
+        if (faltam > 0) rodape.text += $"   ·   {faltam} {(faltam == 1 ? "página" : "páginas")} de Stephenson para ler (folhas brancas)";
+    }
+
+    private void RefazerPaginas()
+    {
+        foreach (var m in marcasPaginas) if (m.rt != null) Destroy(m.rt.gameObject);
+        marcasPaginas.Clear();
+        foreach (var j in Jornal.Todos)
+        {
+            if (j == null || !j.PaginaStephenson) continue;
+            // folhinha: retângulo claro com borda escura, um pouco girado
+            var rt = NovoRect("Pagina", areaMapa, new Vector2(18f, 22f));
+            rt.gameObject.AddComponent<Image>().color = CorTinta;
+            rt.localEulerAngles = new Vector3(0f, 0f, 12f);
+            var dentro = NovoRect("Papel", rt, new Vector2(13f, 17f));
+            dentro.gameObject.AddComponent<Image>().color = CorPagina;
+            marcasPaginas.Add((j, rt));
+        }
+        marcaTrem.SetAsLastSibling();
+        marcaJogador.SetAsLastSibling();
     }
 
     private void RefazerMontes()

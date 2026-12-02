@@ -58,11 +58,15 @@ public class ViagemStephenson : MonoBehaviour
         Atualizar(false);
     }
 
+    private float proximaConta;
+
     private void Atualizar(bool forcar)
     {
         int lidas = 0;
         for (int n = 1; n <= Stephenson.TotalPaginas; n++) if (GameFlags.Has(Stephenson.Flag(n))) lidas++;
-        if (lidas == lidasAntes && !forcar) return;
+        // a distância até a próxima página muda andando: refaz o texto a cada segundo
+        if (lidas == lidasAntes && !forcar && Time.time < proximaConta) return;
+        proximaConta = Time.time + 1f;
         lidasAntes = lidas;
 
         if (lidas >= Stephenson.TotalPaginas)
@@ -75,6 +79,15 @@ public class ViagemStephenson : MonoBehaviour
                 if (PlayerStats.Instance != null) PlayerStats.Instance.Acalmar(15f);
             }
         }
-        else Objetivos.Detalhe(FlagObjetivo, $"páginas lidas: {lidas}/{Stephenson.TotalPaginas}   (estão nas casas)");
+        else
+        {
+            // diz em que casa está a próxima página (e a distância); o mapa [M] marca todas
+            var jog = GameObject.FindWithTag("Player");
+            float dist = 0f;
+            var pag = jog != null ? Jornal.PaginaMaisPerto(jog.transform.position, out dist) : null;
+            var casa = pag != null ? pag.GetComponentInParent<Estrutura>() : null;
+            string onde = pag == null ? "(estão nas casas)" : $"\npágina mais perto: {(casa != null ? casa.name : "por aí")}, {Mathf.RoundToInt(dist / 10f) * 10} m   [M] mapa";
+            Objetivos.Detalhe(FlagObjetivo, $"páginas lidas: {lidas}/{Stephenson.TotalPaginas}   {onde}");
+        }
     }
 }

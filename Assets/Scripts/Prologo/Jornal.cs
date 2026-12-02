@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>Jornal/documento no chão: abre a tela de leitura.</summary>
@@ -12,6 +13,29 @@ public class Jornal : Interagivel
     [SerializeField] [TextArea] private string falaDepois = "";
 
     public override string Texto => GameFlags.Has(flag) ? "LER DE NOVO" : acao;
+
+    /// <summary>Todos os documentos da cena (o mapa e o objetivo das páginas usam).</summary>
+    public static readonly List<Jornal> Todos = new List<Jornal>();
+    public string Flag => flag;
+    public bool Lido => !string.IsNullOrEmpty(flag) && GameFlags.Has(flag);
+    /// <summary>É uma das páginas de George Stephenson.</summary>
+    public bool PaginaStephenson => !string.IsNullOrEmpty(flag) && flag.StartsWith("mundo.doc.stephenson");
+
+    private void OnEnable() => Todos.Add(this);
+    private void OnDisable() => Todos.Remove(this);
+
+    /// <summary>A página de Stephenson ainda não lida mais perto de um ponto (ou null).</summary>
+    public static Jornal PaginaMaisPerto(Vector3 de, out float dist)
+    {
+        Jornal melhor = null; dist = float.MaxValue;
+        foreach (var j in Todos)
+        {
+            if (j == null || !j.PaginaStephenson || j.Lido) continue;
+            float d = Vector3.Distance(de, j.transform.position);
+            if (d < dist) { dist = d; melhor = j; }
+        }
+        return melhor;
+    }
 
     public override void Interagir()
     {
