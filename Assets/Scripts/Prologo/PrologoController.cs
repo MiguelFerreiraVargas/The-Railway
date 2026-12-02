@@ -40,6 +40,10 @@ public class PrologoController : MonoBehaviour
 
     private bool partindo;
 
+    // no prólogo o carvão vai uma pedra por vez (mesmo com os dois braços aparecendo)
+    private void Awake() => CarvaoNaMao.UmaPorVez = true;
+    private void OnDestroy() => CarvaoNaMao.UmaPorVez = false;
+
     private IEnumerator Start()
     {
         yield return null; // espera o save (se houver) aplicar as marcas
@@ -62,11 +66,8 @@ public class PrologoController : MonoBehaviour
         Objetivos.Adicionar(FlagBebeu, "Encontrar água para beber");
         if (PlayerStats.Instance != null && PlayerStats.Instance.sede.Fracao > 0.45f) GameFlags.Set(FlagBebeu);
 
-        if (GameFlags.Has("prologo.radio_perto") || GameFlags.Has("prologo.radio"))
-            Objetivos.Adicionar("prologo.radio", "Descobrir de onde vem a voz no rádio");
-
-        if (GameFlags.Has("prologo.radio"))
-            Objetivos.Adicionar(ExaminarLocomotiva.Flag, "Examinar a locomotiva");
+        // o rádio não é mais objetivo: a locomotiva já aparece para examinar desde o começo
+        Objetivos.Adicionar(ExaminarLocomotiva.Flag, "Examinar a locomotiva");
 
         if (GameFlags.Has(ExaminarLocomotiva.Flag))
         {

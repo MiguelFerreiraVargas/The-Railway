@@ -2,21 +2,13 @@ using System.Collections;
 using UnityEngine;
 
 /// <summary>
-/// Rádio velho no trem repetindo sempre a mesma transmissão.
-/// O chiado é gerado por código; se houver uma voz gravada (vozDaMensagem),
-/// ela toca junto. As legendas aparecem quando o jogador está perto.
+/// Rádio velho no trem: só chiado (gerado por código) e, se houver, uma voz gravada (vozDaMensagem).
+/// Não solta legenda nem vira objetivo: é ambiente.
 /// </summary>
 public class RadioDoTrem : Interagivel
 {
     [Header("Mensagem")]
-    [SerializeField] [TextArea(2, 4)] private string[] frases =
-    {
-        "Ei... tem alguém aí? Está me ouvindo?",
-        "Temos abrigo, alimentos e roupas.",
-        "Venha até as coordenadas: menos cento e trinta e dois... quatrocentos e trinta e dois... menos vinte e dois.",
-        "Nós vamos te ajudar. Repito...",
-    };
-    [Tooltip("Voz gravada da mensagem (opcional). Sem ela, só o chiado + legenda.")]
+    [Tooltip("Voz gravada da mensagem (opcional). Sem ela, só o chiado.")]
     [SerializeField] private AudioClip vozDaMensagem;
     [SerializeField] private float intervaloEntreRepeticoes = 14f;
     [SerializeField] private float raioDasLegendas = 14f;
@@ -82,19 +74,15 @@ public class RadioDoTrem : Interagivel
         transmitindo = true;
 
         if (!GameFlags.Has(flagPerto)) GameFlags.Set(flagPerto);
-        if (vozDaMensagem != null) AudioSource.PlayClipAtPoint(vozDaMensagem, transform.position);
-
-        foreach (var f in frases)
-            Narrador.Falar(f, null, 0f, "RÁDIO");
-
-        while (Narrador.Falando) yield return null;
-
-        if ((falaDoJogador || jogadorPediu) && !GameFlags.Has(flagOuviu))
+        if (vozDaMensagem != null)
         {
-            GameFlags.Set(flagOuviu);
-            Narrador.Falar("Menos cento e trinta e dois... quatrocentos e trinta e dois... menos vinte e dois.");
-            Narrador.Falar("É pra lá que esse trilho vai. Se esse trem andar, eu chego lá.");
+            AudioSource.PlayClipAtPoint(vozDaMensagem, transform.position);
+            yield return new WaitForSeconds(vozDaMensagem.length);
         }
+        else yield return new WaitForSeconds(1f);
+
+        // sem legenda: o rádio só chia (a fala dele não combinava com nada da cena)
+        if ((falaDoJogador || jogadorPediu) && !GameFlags.Has(flagOuviu)) GameFlags.Set(flagOuviu);
 
         jogadorPediu = false;
         transmitindo = false;
