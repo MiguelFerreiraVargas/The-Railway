@@ -57,7 +57,12 @@ public class ValvulaCaixaDagua : Interagivel
             }
         }
 
-        if (jatoDeAgua != null) jatoDeAgua.SetActive(true);
+        if (jatoDeAgua != null)
+        {
+            jatoDeAgua.SetActive(true);
+            var jato = jatoDeAgua.GetComponent<ParticleSystem>();
+            if (jato != null) jato.Play(true); // não depende do "play on awake" (o objeto já tinha acordado desligado)
+        }
         if (somAgua != null) somAgua.Play();
         Narrador.Falar("Água! A caldeira da locomotiva tá enchendo... e a torneira voltou a pingar.");
         yield return new WaitForSeconds(duracaoDoJato);

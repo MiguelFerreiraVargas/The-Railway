@@ -52,7 +52,10 @@ public class CarvaoNaMao : MonoBehaviour
     public static bool EsquerdaLivre => ArmasDoJogador.Instance == null || ArmasDoJogador.Instance.Equipada == "";
 
     /// <summary>Quantas pedras cabem nas mãos agora (no prólogo, sem braços, é uma).</summary>
-    public static int Capacidade => !TemBracos ? 1 : (DireitaLivre ? 1 : 0) + (EsquerdaLivre ? 1 : 0);
+    public static int Capacidade => !TemBracos ? 1 : UmaPorVez ? (DireitaLivre || EsquerdaLivre ? 1 : 0) : (DireitaLivre ? 1 : 0) + (EsquerdaLivre ? 1 : 0);
+
+    /// <summary>Só uma pedra por vez (o prólogo liga isso).</summary>
+    public static bool UmaPorVez { get; set; }
 
     /// <summary>Tem pedra na mão direita (a primeira vai para ela quando está livre).</summary>
     public static bool NaDireita => Quantidade >= 1 && DireitaLivre;

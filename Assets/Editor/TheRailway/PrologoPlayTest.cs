@@ -360,8 +360,9 @@ public static class PrologoPlayTest
         acoes.Enqueue(() => { log.AppendLine("== rádio =="); if (radio != null) Teleportar(radio.transform.position + new Vector3(0f, -1f, -2.2f)); });
         acoes.Enqueue(() => Esperar(() => GameFlags.Has("prologo.radio_perto"), 30f));
         acoes.Enqueue(() => Check(GameFlags.Has("prologo.radio_perto"), "rádio ouvido de perto"));
-        acoes.Enqueue(() => { Usar(radio, "Rádio"); Esperar(() => GameFlags.Has("prologo.radio"), 40f); });
-        acoes.Enqueue(() => Check(GameFlags.Has("prologo.radio"), "rádio escutado até o fim"));
+        acoes.Enqueue(() => { Usar(radio, "Rádio"); Esperar(() => GameFlags.Has("prologo.radio"), 10f); });
+        acoes.Enqueue(() => Check(GameFlags.Has("prologo.radio"), "rádio escutado"));
+        acoes.Enqueue(() => Check(!Texto(Objetivos.Instance).Contains("rádio") && !Narrador.Falando, "rádio sem legenda e sem objetivo"));
         acoes.Enqueue(() => { Usar(exam, "Examinar locomotiva"); Check(GameFlags.Has(ExaminarLocomotiva.Flag), "locomotiva examinada"); Esperar(() => Texto(Objetivos.Instance).Contains("caldeira"), 3f); });
         acoes.Enqueue(() => Check(Texto(Objetivos.Instance).Contains("caldeira"), "objetivos do trem apareceram"));
 
@@ -369,6 +370,8 @@ public static class PrologoPlayTest
         acoes.Enqueue(() => { Usar(valv, "Válvula sem ferramenta"); Check(!GameFlags.Has(ValvulaCaixaDagua.FlagAberta) && GameFlags.Has("prologo.valvula_emperrada"), "válvula emperrada"); });
         acoes.Enqueue(() => { Usar(Item("chave_inglesa"), "Chave inglesa"); Check(Qtd("chave_inglesa") == 1, "pegou a chave inglesa"); });
         acoes.Enqueue(() => { Usar(valv, "Válvula com a chave"); Check(GameFlags.Has(ValvulaCaixaDagua.FlagAberta) && GameFlags.Has(ValvulaCaixaDagua.FlagCaldeira), "válvula aberta e caldeira cheia"); });
+        acoes.Enqueue(() => Esperar(() => false, 3.5f));
+        acoes.Enqueue(() => FotoDoJato());
         acoes.Enqueue(() => { float s0 = PlayerStats.Instance.sede.Fracao; Usar(beber, "Torneira"); Check(PlayerStats.Instance.sede.Fracao > s0 + 0.2f && GameFlags.Has(PrologoController.FlagBebeu), $"bebeu (sede {s0:0.00} → {PlayerStats.Instance.sede.Fracao:0.00})"); });
         acoes.Enqueue(() => { float h0 = PlayerStats.Instance.higiene.Fracao; Usar(lavar, "Balde"); Check(PlayerStats.Instance.higiene.Fracao > h0, $"lavou o rosto (higiene {h0:0.00} → {PlayerStats.Instance.higiene.Fracao:0.00})"); });
 
@@ -532,6 +535,30 @@ public static class PrologoPlayTest
         }
         catch (Exception e) { log.AppendLine("  captura falhou: " + e.Message); }
         finally { cam.targetTexture = antes; Object.DestroyImmediate(rt); }
+    }
+
+    // o jato da caixa-d'água visto de lado (câmera própria, só para a foto)
+    private static void FotoDoJato()
+    {
+        var jato = GameObject.Find("Jato de Agua");
+        if (jato == null) { log.AppendLine("  jato não achado"); return; }
+        var ps = jato.GetComponent<ParticleSystem>();
+        Check(jato.activeInHierarchy && ps != null && ps.particleCount > 50, $"jato de água caindo ({(ps != null ? ps.particleCount : 0)} partículas, ativo {jato.activeInHierarchy}, tocando {(ps != null && ps.isPlaying)}, t {Time.time:0.0})");
+        var go = new GameObject("Camera Foto Jato");
+        var cam = go.AddComponent<Camera>();
+        cam.fieldOfView = 50f;
+        var alvo = jato.transform.position + Vector3.down * 2.6f;
+        go.transform.position = alvo + new Vector3(4.5f, 0.5f, -3.5f);
+        go.transform.LookAt(alvo);
+        var rt = new RenderTexture(1280, 720, 24);
+        cam.targetTexture = rt; cam.Render();
+        var prev = RenderTexture.active; RenderTexture.active = rt;
+        var tex = new Texture2D(1280, 720, TextureFormat.RGB24, false);
+        tex.ReadPixels(new Rect(0, 0, 1280, 720), 0, 0); tex.Apply();
+        RenderTexture.active = prev;
+        File.WriteAllBytes(Path.Combine(Folder, "prologo_play_jato.png"), tex.EncodeToPNG());
+        cam.targetTexture = null; Object.DestroyImmediate(rt); Object.DestroyImmediate(tex); Object.DestroyImmediate(go);
+        log.AppendLine("  captura: prologo_play_jato.png");
     }
 
     private static void Captura(string nome)
