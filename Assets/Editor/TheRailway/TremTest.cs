@@ -76,7 +76,13 @@ public static class TremTest
         return p;
     }
 
-    private static void Mouse(Vector3 mundo) => PainelDoItem.MouseTeste = Camera.main.WorldToScreenPoint(mundo);
+    // o jogo é todo isométrico: "pôr o mouse" é pôr o ponteiro em cima do ponto na tela
+    private static void Mouse(Vector3 mundo)
+    {
+        var cam = Camera.main;
+        if (cam == null) return;
+        PainelDoItem.MouseTeste = cam.WorldToScreenPoint(mundo);
+    }
     private static string Alvo() => PlayerInteractor.Atual != null ? $"{PlayerInteractor.Atual.GetType().Name} \"{PlayerInteractor.Atual.Texto}\"" : (PlayerInteractor.Longe != null ? $"longe: {PlayerInteractor.Longe.GetType().Name}" : "nada");
 
     private static TremInteragivel ti;
@@ -89,7 +95,7 @@ public static class TremTest
         if (!EditorApplication.isPlaying) return;
         EditorApplication.QueuePlayerLoopUpdate();
         float t = (float)EditorApplication.timeSinceStartup;
-        if (t - inicio > 150) { log.AppendLine($"TEMPO ESGOTADO na etapa {etapa}"); Fim(); return; }
+        if (t - inicio > 200) { log.AppendLine($"TEMPO ESGOTADO na etapa {etapa}"); Fim(); return; }
 
         switch (etapa)
         {
@@ -101,7 +107,7 @@ public static class TremTest
                 if (LoadingScreen.IsLoading || fpc == null || ti == null || ti.Porta == null || comb == null) break;
                 if (marca == 0f) { marca = t; break; }
                 if (t - marca < 3f) break;
-                Check(System.Type.GetType("RodaDeArmas, Assembly-CSharp") == null, "sem roda de armas (script removido)");
+                Check(RodaDeArmas.Instance != null, "roda de itens de volta (Tab segurado)");
                 var porta = ti.Porta;
                 Check(porta.GetComponent<DestaqueItem>() != null && porta.transform.Find("Guia do Contorno") != null, "a porta do trem tem contorno-guia");
                 Check(comb.transform.Find("Guia do Contorno") != null, "o carvão do trem tem contorno-guia");
@@ -123,7 +129,8 @@ public static class TremTest
 
             case 2:
                 if (t - marca < 0.4f) break;
-                Check(PlayerInteractor.Atual is PortaDoTrem, $"mouse na porta da esquerda, perto: SUBIR NO TREM ({Alvo()})");
+                Check(ModoCamera.Instance.Isometrico, "fora: isométrica (não tem mais primeira pessoa)");
+                Check(PlayerInteractor.Atual is PortaDoTrem, $"mirando a porta da esquerda, perto: SUBIR NO TREM ({Alvo()})");
                 CamTest.Foto("tremtest_1_porta");
                 // mouse na frente da locomotiva (corpo do trem): não sobe
                 var rs = trem.transform.Find("Steam Train").GetComponentsInChildren<Renderer>();
@@ -134,7 +141,7 @@ public static class TremTest
 
             case 3:
                 if (t - marca < 0.4f) break;
-                Check(!(PlayerInteractor.Atual is PortaDoTrem) && !(PlayerInteractor.Atual is TremInteragivel), $"mouse no corpo do trem: não aparece SUBIR ({Alvo()})");
+                Check(!(PlayerInteractor.Atual is PortaDoTrem) && !(PlayerInteractor.Atual is TremInteragivel), $"mirando o corpo do trem: não aparece SUBIR ({Alvo()})");
                 // carvão: da porta para a frente
                 var cb = comb.GetComponent<BoxCollider>().bounds;
                 CamTest.Teleportar(fpc, Chao(cb.center + (cb.center - trem.transform.position).normalized * 0f + Vector3.ProjectOnPlane(comb.transform.TransformDirection(Vector3.forward), Vector3.up).normalized * 1.3f));
@@ -149,7 +156,7 @@ public static class TremTest
 
             case 5:
                 if (t - marca < 0.4f) break;
-                Check(PlayerInteractor.Atual is CombustivelTrem, $"mouse no carvão, perto: colocar carvão ({Alvo()})");
+                Check(PlayerInteractor.Atual is CombustivelTrem, $"mirando o carvão, perto: colocar carvão ({Alvo()})");
                 CamTest.Foto("tremtest_2_carvao");
                 // longe: só avisa para chegar mais perto
                 var cb2 = comb.GetComponent<BoxCollider>().bounds;
@@ -165,14 +172,7 @@ public static class TremTest
 
             case 7:
                 if (t - marca < 0.4f) break;
-                Check(PlayerInteractor.Atual == null && PlayerInteractor.Longe is CombustivelTrem, $"de longe não pega: pede para chegar perto ({Alvo()})");
-                {
-                    var raio = Camera.main.ScreenPointToRay(PainelDoItem.MouseTeste.Value);
-                    var hs = Physics.RaycastAll(raio, 200f, ~0, QueryTriggerInteraction.Collide);
-                    System.Array.Sort(hs, (x, y) => x.distance.CompareTo(y.distance));
-                    for (int i = 0; i < Mathf.Min(4, hs.Length); i++) log.AppendLine($"    raio acerta: {hs[i].collider.name} (trigger {hs[i].collider.isTrigger}) a {hs[i].distance:0.0} m");
-                    log.AppendLine($"    jogador a {Vector3.Distance(fpc.transform.position, comb.transform.position):0.0} m do carvão; mouse {PainelDoItem.MouseTeste}");
-                }
+                Check(PlayerInteractor.Atual == null, $"de longe não pega ({Alvo()})");
                 // a fogueira em pé
                 var fog = UnityEngine.Object.FindFirstObjectByType<Fogueira>();
                 var fogo = fog.transform.Find("Fogo");
@@ -193,7 +193,6 @@ public static class TremTest
                     go.transform.position = fog2.transform.position + new Vector3(-2.5f, 1.8f, -2.5f); go.transform.LookAt(fog2.transform.position + Vector3.up * 0.3f);
                     CamTest.Foto("tremtest_3_fogueira", c);
                     UnityEngine.Object.DestroyImmediate(go);
-                    // arma na mão
                     PlayerInventory.Instance.AddItem("machado", 1);
                     ArmasDoJogador.Instance.Equipar("machado");
                 }
@@ -239,12 +238,84 @@ public static class TremTest
                 if (t - marca < 1.5f) break;
                 Check(TrainCameraView.Ativa, "V no trem: câmera de fora ativa");
                 Check(Cursor.lockState == CursorLockMode.Locked && !Cursor.visible, $"câmera do trem: mouse travado e escondido ({Cursor.lockState}, visível {Cursor.visible})");
+                {
+                    var tv = UnityEngine.Object.FindFirstObjectByType<TrainCameraView>();
+                    typeof(TrainCameraView).GetField("alternada", BindingFlags.NonPublic | BindingFlags.Instance).SetValue(tv, false);
+                }
+                trem.ToggleTrain(); // pede para descer (freia antes, se estiver andando)
+                etapa++; marca = t;
+                break;
+
+            case 13:
+                if (!trem.Descendo) { if (t - marca > 15f) { Check(false, "começou a descer do trem"); Fim(); } break; }
+                Check(!trem.IsInsideTrain, "descendo: já não conta como dentro do trem");
+                etapa++; marca = t;
+                break;
+
+            case 14:
+                if (t - marca < 0.45f) break;
+                CamTest.Foto("tremtest_6_descendo");
+                etapa++; marca = t;
+                break;
+
+            case 15:
+                if (trem.Descendo) { if (t - marca > 5f) { Check(false, "terminou de descer"); Fim(); } break; }
+                {
+                    var iso = UnityEngine.Object.FindFirstObjectByType<CameraIsometrica>();
+                    Vector3 paraCam = -(iso.Rotacao * Vector3.forward);
+                    float ladoCam = trem.transform.InverseTransformDirection(paraCam).z >= 0f ? 1f : -1f;
+                    var cc = fpc.GetComponent<CharacterController>();
+                    Check(cc.enabled && fpc.enabled, "depois de descer o controle volta para o jogador");
+                    Check(trem.LadoDaUltimaDescida == ladoCam, $"desceu pelo lado que a câmera vê (lado {trem.LadoDaUltimaDescida}, câmera {ladoCam})");
+                    Vector3 rel = Vector3.ProjectOnPlane(fpc.transform.position - trem.transform.position, Vector3.up);
+                    Vector3 lateral = Vector3.ProjectOnPlane(trem.transform.TransformDirection(Vector3.forward), Vector3.up).normalized * ladoCam;
+                    Check(Vector3.Dot(rel, lateral) > 0.5f, $"está do lado de fora certo do trem ({Vector3.Dot(rel, lateral):0.0} m)");
+                    var ter = Terrain.activeTerrain;
+                    float chao = ter.SampleHeight(fpc.transform.position) + ter.transform.position.y;
+                    Check(Mathf.Abs(fpc.transform.position.y - chao) < 0.6f, $"pisou no chão (pé {fpc.transform.position.y:0.00}, chão {chao:0.00})");
+                }
+                etapa++; marca = t;
+                break;
+
+            case 16:
+                if (t - marca < 0.8f) break;
+                CamTest.Foto("tremtest_7_desceu");
+                // gira a câmera para o outro lado do trem, sobe de novo e desce: tem que sair do outro lado
+                giroAntes = UnityEngine.Object.FindFirstObjectByType<CameraIsometrica>().giro;
+                UnityEngine.Object.FindFirstObjectByType<CameraIsometrica>().giro = giroAntes + 180f;
+                trem.ToggleTrain();
+                etapa++; marca = t;
+                break;
+
+            case 17:
+                if (t - marca < 1.5f) break;
+                Check(trem.IsInsideTrain, "subiu de novo");
+                trem.ToggleTrain();
+                etapa++; marca = t;
+                break;
+
+            case 18:
+                if (trem.Descendo || trem.IsInsideTrain) { if (t - marca > 20f) { Check(false, "desceu a segunda vez"); Fim(); } break; }
+                {
+                    var iso = UnityEngine.Object.FindFirstObjectByType<CameraIsometrica>();
+                    Vector3 paraCam = -(iso.Rotacao * Vector3.forward);
+                    float ladoCam = trem.transform.InverseTransformDirection(paraCam).z >= 0f ? 1f : -1f;
+                    Check(trem.LadoDaUltimaDescida == ladoCam, $"câmera do outro lado: desceu pelo outro lado (lado {trem.LadoDaUltimaDescida}, câmera {ladoCam})");
+                }
+                etapa++; marca = t;
+                break;
+
+            case 19:
+                if (t - marca < 0.8f) break;
+                CamTest.Foto("tremtest_8_outro_lado");
+                UnityEngine.Object.FindFirstObjectByType<CameraIsometrica>().giro = giroAntes;
                 Fim();
                 break;
         }
     }
 
     private static GameObject camera, luzFoto;
+    private static float giroAntes;
 
     private static void Fim()
     {

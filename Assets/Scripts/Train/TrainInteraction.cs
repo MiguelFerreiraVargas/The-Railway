@@ -1,3 +1,4 @@
+using System.Collections;
 using UnityEngine;
 using UnityEngine.Splines;
 using Unity.Mathematics;
@@ -22,6 +23,10 @@ public class TrainInteraction : MonoBehaviour, ISaveState
 
     [Header("Saída")]
     public Transform exitPoint;
+    [Tooltip("Segundos para levantar do banco e ir até a beira da cabine.")]
+    public float tempoAteABeira = 0.6f;
+    [Tooltip("Segundos do degrau da cabine até o chão.")]
+    public float tempoDescer = 0.5f;
 
     [Header("Player Input")]
     public StarterAssetsInputs playerInputs;
@@ -51,6 +56,8 @@ public class TrainInteraction : MonoBehaviour, ISaveState
 
     // Permite que outros scripts saibam se o jogador está no trem
     public bool IsInsideTrain => insideTrain;
+    /// <summary>O Cândido está descendo da cabine (animação de saída).</summary>
+    public bool Descendo { get; private set; }
 
     private bool accelerating = false;
     private bool braking = false;
@@ -566,23 +573,129 @@ public class TrainInteraction : MonoBehaviour, ISaveState
             return;
         }
 
-        if (characterController != null)
-        {
-            characterController.enabled = false;
-        }
+        StopAllCoroutines();
+        StartCoroutine(Descer());
+    }
 
-        player.position =
-            exitPoint.position;
+    // =========================================================
+    // DESCER DA CABINE (pelo lado que a câmera vê, andando e pulando o degrau)
+    // =========================================================
 
-        player.rotation =
-            exitPoint.rotation;
-
-        if (characterController != null)
-        {
-            characterController.enabled = true;
-        }
-
+    IEnumerator Descer()
+    {
+        Descendo = true;
+        var fpc = player.GetComponent<FirstPersonController>();
+        if (fpc != null) fpc.enabled = false;
+        if (characterController != null) characterController.enabled = false;
         StopPlayer();
+
+        Vector3 inicio = player.position;
+        Vector3 beira, chao, fora;
+        if (!CaminhoDeDescida(inicio, out beira, out chao, out fora))
+        {
+            beira = inicio;
+            chao = exitPoint.position;
+            fora = Vector3.ProjectOnPlane(exitPoint.position - inicio, Vector3.up);
+            fora = fora.sqrMagnitude > 0.001f ? fora.normalized : player.forward;
+        }
+
+        // levanta do banco e vai até a beira da cabine
+        Vector3 ate = Vector3.ProjectOnPlane(beira - inicio, Vector3.up);
+        Quaternion girouDe = player.rotation;
+        Quaternion paraBeira = ate.sqrMagnitude > 0.01f ? Quaternion.LookRotation(ate.normalized) : Quaternion.LookRotation(fora);
+        for (float t = 0f; t < 1f; t += Time.deltaTime / Mathf.Max(0.05f, tempoAteABeira))
+        {
+            float e = Mathf.SmoothStep(0f, 1f, t);
+            player.position = Vector3.Lerp(inicio, beira, e);
+            player.rotation = Quaternion.Slerp(girouDe, paraBeira, Mathf.Clamp01(t * 3f));
+            yield return null;
+        }
+
+        // vira para fora e desce o degrau num pulinho
+        Quaternion paraFora = Quaternion.LookRotation(fora);
+        for (float t = 0f; t < 1f; t += Time.deltaTime / Mathf.Max(0.05f, tempoDescer))
+        {
+            Vector3 p = Vector3.Lerp(beira, chao, t);
+            p.y = Mathf.Lerp(beira.y, chao.y, t * t) + Mathf.Sin(t * Mathf.PI) * 0.18f;
+            player.position = p;
+            player.rotation = Quaternion.Slerp(player.rotation, paraFora, Mathf.Clamp01(Time.deltaTime * 12f));
+            yield return null;
+        }
+        player.position = chao;
+        player.rotation = paraFora;
+
+        if (characterController != null) characterController.enabled = true;
+        if (fpc != null) fpc.enabled = true;
+        Physics.SyncTransforms();
+        StopPlayer();
+        Descendo = false;
+    }
+
+    /// <summary>
+    /// Caminho de saída pela porta da cabine, do lado do trem que fica de frente para a câmera isométrica
+    /// (se esse lado estiver tomado por árvore ou pedra, desce pelo outro). Em coordenadas do trem, +z é o lado esquerdo.
+    /// </summary>
+    bool CaminhoDeDescida(Vector3 inicio, out Vector3 beira, out Vector3 chao, out Vector3 fora)
+    {
+        beira = chao = fora = Vector3.zero;
+        var ti = GetComponent<TremInteragivel>();
+        if (ti == null || ti.Porta == null) return false;
+        Vector3 porta = transform.InverseTransformPoint(ti.Porta.transform.position);
+        float lado = Mathf.Abs(porta.z);
+        float metro = 1f / Mathf.Max(1e-6f, transform.lossyScale.x);
+
+        // de que lado está a câmera (a isométrica; a de fora do trem volta para ela ao descer)
+        Vector3 paraCamera;
+        var iso = FindFirstObjectByType<CameraIsometrica>();
+        if (iso != null) paraCamera = -(iso.Rotacao * Vector3.forward);
+        else if (Camera.main != null) paraCamera = Camera.main.transform.position - transform.position;
+        else paraCamera = transform.forward;
+        float preferido = transform.InverseTransformDirection(paraCamera).z >= 0f ? 1f : -1f;
+        LadoDaUltimaDescida = 0f;
+
+        Vector3 inicioLocal = transform.InverseTransformPoint(inicio);
+        foreach (float s in new[] { preferido, -preferido })
+        {
+            Vector3 b = transform.TransformPoint(new Vector3(porta.x, inicioLocal.y, s * (lado - 0.35f * metro)));
+            Vector3 f = transform.TransformDirection(new Vector3(0f, 0f, s)); f.y = 0f; f.Normalize();
+            Vector3 c = transform.TransformPoint(new Vector3(porta.x, inicioLocal.y, s * lado)) + f * 0.9f;
+            if (!Chao(c, out float y)) continue;
+            c.y = y;
+            if (Ocupado(c)) continue;
+            beira = b; chao = c; fora = f;
+            LadoDaUltimaDescida = s;
+            return true;
+        }
+        return false;
+    }
+
+    /// <summary>Para testes: +1 desceu pela esquerda do trem, -1 pela direita, 0 pelo ponto fixo de saída.</summary>
+    public float LadoDaUltimaDescida { get; private set; }
+
+    // altura do chão embaixo do ponto (ignora o próprio trem, o jogador e gatilhos)
+    bool Chao(Vector3 p, out float y)
+    {
+        y = 0f;
+        var hits = Physics.RaycastAll(p + Vector3.up * 3f, Vector3.down, 12f, ~0, QueryTriggerInteraction.Ignore);
+        float melhor = float.MaxValue;
+        foreach (var h in hits)
+        {
+            if (h.collider.transform.IsChildOf(transform) || h.collider.transform.IsChildOf(player)) continue;
+            if (h.distance < melhor) { melhor = h.distance; y = h.point.y; }
+        }
+        return melhor < float.MaxValue;
+    }
+
+    // tem árvore, pedra ou parede onde o Cândido ia pisar?
+    bool Ocupado(Vector3 pe)
+    {
+        float raio = characterController != null ? characterController.radius : 0.4f;
+        float altura = characterController != null ? characterController.height : 1.8f;
+        var a = pe + Vector3.up * (raio + 0.1f);
+        var b = pe + Vector3.up * Mathf.Max(raio + 0.1f, altura - raio);
+        foreach (var c in Physics.OverlapCapsule(a, b, raio * 0.9f, ~0, QueryTriggerInteraction.Ignore))
+            if (!c.transform.IsChildOf(transform) && !c.transform.IsChildOf(player) && !(c is TerrainCollider)) return true;
+        return false;
     }
 
     void StopPlayer()
