@@ -100,20 +100,21 @@ public class ArmasDoJogador : MonoBehaviour, ISaveState
         fpc = GetComponent<FirstPersonController>();
         som = gameObject.AddComponent<AudioSource>();
         som.playOnAwake = false; som.spatialBlend = 0f;
-        somTiro = SomRuido("tiro", 0.45f, 9f, 0.9f, 0.55f);
-        somGolpe = SomRuido("golpe", 0.18f, 18f, 0.35f, 0.1f);
-        somAcerto = SomRuido("acerto", 0.12f, 30f, 0.6f, 0.9f);
-        somClique = SomRuido("clique", 0.03f, 120f, 0.3f, 0f);
+        // sons em camadas (estalo, estrondo, eco, ferrolho...) feitos na hora: ver SonsDeArma
+        somTiro = SonsDeArma.Tiro;
+        somGolpe = SonsDeArma.Golpe;
+        somAcerto = SonsDeArma.AcertoCarne;
+        somClique = SonsDeArma.Clique;
         CriarEfeitos();
         MontarHud();
-        // sem roda de armas: as armas trocam pelas teclas 1 a 4 (e pela mochila)
+        RodaDeArmas.Criar(this, fonte); // Tab segurado: roda de itens (toque: mochila); teclas 1 a 4 também trocam
     }
 
     private void OnDestroy() { if (Instance == this) Instance = null; }
 
     private bool Bloqueado()
     {
-        return PauseMenu.IsPaused || Leitura.Aberta || MapaDoMundo.Aberto || TelaMochila.Aberta || Desmaio.Ativo
+        return PauseMenu.IsPaused || Leitura.Aberta || MapaDoMundo.Aberto || TelaMochila.Aberta || Desmaio.Ativo || RodaDeArmas.Aberta
             || TremInteragivel.ComJogador != null || TrainCameraView.Ativa
             || (PlayerStats.Instance != null && PlayerStats.Instance.Morto);
     }
@@ -276,8 +277,8 @@ public class ArmasDoJogador : MonoBehaviour, ISaveState
             "pilha" => "Battery",
             _ => null,
         };
-        var kit = GameObject.Find("Survival");
-        var src = nomeKit != null && kit != null ? kit.transform.Find(nomeKit)?.gameObject : null;
+        var src = nomeKit != null ? ModelosDoKit.Achar(nomeKit)?.gameObject : null;
+        if (id == "biscoito") src = Resources.Load<GameObject>("Itens/Pacote de Biscoito"); // modelo próprio (Resources)
         if (src != null)
         {
             var copia = Instantiate(src);
@@ -391,19 +392,31 @@ public class ArmasDoJogador : MonoBehaviour, ISaveState
                 return;
             }
             NoPente--;
-            som.PlayOneShot(somTiro, 0.9f);
+            som.pitch = Random.Range(0.95f, 1.05f);
+            som.PlayOneShot(somTiro, 1f);
+            if (NoPente > 0) StartCoroutine(FerrolhoDepois(0.42f));
+            CameraIsometrica.Tremer(0.35f);
             recuo = 1f;
             var corpoTiro = Corpo();
             if (corpoTiro != null) corpoTiro.Golpe("rifle"); // tranco do tiro no corpo
             Animal.Barulho(transform.position, 70f);
             Vector3 fim = origem + dir * d.alcance;
+            int acerto = 0; // 0 = nada, 1 = chão/parede, 2 = bicho, 3 = madeira
             if (Physics.Raycast(origem, dir, out var hit, d.alcance, ~0, QueryTriggerInteraction.Ignore) && !hit.collider.transform.IsChildOf(transform))
             {
                 fim = hit.point;
+                acerto = 1;
                 var alvo = hit.collider.GetComponentInParent<IAtingivel>();
-                if (alvo != null && alvo.Vivo) { alvo.Atingir(d.dano, origem, Equipada); som.PlayOneShot(somAcerto, 0.7f); MarcarCombate(); }
+                if (alvo != null && alvo.Vivo)
+                {
+                    alvo.Atingir(d.dano, origem, Equipada);
+                    bool madeira = alvo is EventoFerrovia;
+                    acerto = madeira ? 3 : 2;
+                    som.PlayOneShot(madeira ? SonsDeArma.AcertoMadeira : somAcerto, 0.7f);
+                    MarcarCombate();
+                }
             }
-            Efeitos(PontaDaArma(iso, origem, dir), fim);
+            Efeitos(PontaDaArma(iso, origem, dir), fim, acerto);
             return;
         }
 
@@ -415,6 +428,7 @@ public class ArmasDoJogador : MonoBehaviour, ISaveState
             return;
         }
         if (j != null) j.staminaAtual -= d.estamina;
+        som.pitch = Equipada == "machado" ? Random.Range(0.8f, 0.88f) : Equipada == "faca" ? Random.Range(1.15f, 1.25f) : Random.Range(0.95f, 1.05f);
         som.PlayOneShot(somGolpe, 0.8f);
         Golpear();
 
@@ -434,7 +448,8 @@ public class ArmasDoJogador : MonoBehaviour, ISaveState
         if (melhor != null)
         {
             melhor.Atingir(d.dano, origem, Equipada);
-            som.PlayOneShot(somAcerto, 0.8f);
+            som.PlayOneShot(melhor is EventoFerrovia ? SonsDeArma.AcertoMadeira : somAcerto, 0.8f);
+            if (melhor is Animal bicho) Poeira.Soltar(bicho.Centro, 8, 0.25f, new Color(0.35f, 0.03f, 0.02f, 0.9f));
             if (!(melhor is EventoFerrovia)) MarcarCombate();
         }
     }
@@ -683,7 +698,7 @@ public class ArmasDoJogador : MonoBehaviour, ISaveState
         Vector3 eixo, cima;
         if (Equipada == "rifle")
         {
-            eixo = transform.forward + Vector3.up * 0.04f;
+            eixo = transform.forward - transform.right * 0.12f + Vector3.up * 0.04f; // um pouco para dentro (a esquerda alcança o cano)
             cima = Vector3.up;
         }
         else
@@ -699,7 +714,10 @@ public class ArmasDoJogador : MonoBehaviour, ISaveState
         t.rotation = Quaternion.LookRotation(eixo.normalized, cima) * Quaternion.Inverse(Quaternion.LookRotation(geo.Eixo, geo.Cima));
         float pega = Sai((ca.TempoDesdeSacar - ca.momentoPegar) / 0.15f);
         t.localScale = escalaCorpo * Mathf.Lerp(0.8f, 1f, pega);
-        t.position += ca.MaoDireita.position - t.TransformPoint(pegaD);
+        t.position += ca.PegaDireita - t.TransformPoint(pegaD);
+        // rifle: a mão esquerda segura embaixo do cano (o cotovelo para baixo e para fora)
+        if (Equipada == "rifle")
+            ca.MaoEsquerdaEm(t.TransformPoint(pegaE), transform.position + Vector3.up * 0.55f + transform.forward * 0.25f - transform.right * 0.45f);
     }
 
     private void Golpear()
@@ -728,6 +746,7 @@ public class ArmasDoJogador : MonoBehaviour, ISaveState
         if (naCorpo != null) Destroy(naCorpo);
         naMao = null; naCorpo = null; geo = null;
         inicioSacar = Time.time; inicioGolpe = -99f;
+        if (Corpo() != null) corpoAnim.Arma = Equipada;
         if (Equipada != "" && Corpo() != null) corpoAnim.Sacar();
         GameObject fonte = Equipada == "faca" ? modeloFaca : Equipada == "machado" ? modeloMachado : Equipada == "rifle" ? modeloRifle : null;
         if (fonte == null || cam == null) return;
@@ -872,29 +891,41 @@ public class ArmasDoJogador : MonoBehaviour, ISaveState
         rastro.enabled = false;
     }
 
-    private void Efeitos(Vector3 ponta, Vector3 fim)
+    private void Efeitos(Vector3 ponta, Vector3 fim, int acerto)
     {
         clarao.transform.position = ponta; clarao.enabled = true; fimClarao = Time.time + 0.06f;
-        rastro.SetPosition(0, ponta); rastro.SetPosition(1, fim); rastro.enabled = true; fimRastro = Time.time + 0.05f;
+        // fumaça na boca do cano e um risco de bala que voa até o alvo (não uma linha parada inteira)
+        Poeira.Soltar(ponta, 10, 0.35f, new Color(0.75f, 0.75f, 0.72f, 0.35f));
+        Poeira.Lascas(ponta, 6); // fagulhas do cano
+        StopCoroutine(nameof(Bala));
+        StartCoroutine(Bala(ponta, fim, acerto));
     }
 
-    // sons feitos na hora (o projeto não tem arquivos de tiro/golpe): ruído com queda
-    private static AudioClip SomRuido(string nome, float duracao, float queda, float volume, float grave)
+    private System.Collections.IEnumerator Bala(Vector3 de, Vector3 ate, int acerto)
     {
-        int taxa = 22050, n = Mathf.CeilToInt(duracao * taxa);
-        var dados = new float[n];
-        var rnd = new System.Random(nome.GetHashCode());
-        float filtro = 0f;
-        for (int i = 0; i < n; i++)
+        float dist = Vector3.Distance(de, ate), vel = 260f, risco = Mathf.Min(4f, dist);
+        Vector3 dir = dist > 0.01f ? (ate - de) / dist : Vector3.forward;
+        rastro.enabled = true;
+        for (float andado = 0f; andado < dist; andado += vel * Time.deltaTime)
         {
-            float t = i / (float)taxa;
-            float ruido = (float)(rnd.NextDouble() * 2 - 1);
-            filtro = Mathf.Lerp(ruido, filtro, grave); // passa-baixa simples: mais grave
-            dados[i] = filtro * volume * Mathf.Exp(-t * queda) * (grave > 0.5f ? 2.2f : 1f);
+            float a = Mathf.Min(andado + risco, dist);
+            rastro.SetPosition(0, de + dir * andado);
+            rastro.SetPosition(1, de + dir * a);
+            fimRastro = Time.time + 0.1f;
+            yield return null;
         }
-        var clip = AudioClip.Create(nome, n, 1, taxa, false);
-        clip.SetData(dados, 0);
-        return clip;
+        rastro.enabled = false;
+        if (acerto == 2) Poeira.Soltar(ate, 12, 0.3f, new Color(0.35f, 0.03f, 0.02f, 0.9f));       // sangue
+        else if (acerto == 3) Poeira.Lascas(ate, 16);                                               // madeira
+        else if (acerto == 1) { Poeira.Soltar(ate, 10, 0.45f); Poeira.Lascas(ate, 5); }               // chão: terra e cascalho
+    }
+
+    private System.Collections.IEnumerator FerrolhoDepois(float atraso)
+    {
+        yield return new WaitForSeconds(atraso);
+        if (Recarregando || Equipada != "rifle") yield break;
+        som.pitch = 1f;
+        som.PlayOneShot(SonsDeArma.Ferrolho, 0.7f);
     }
 
     // ------------------------------------------------------------ HUD da arma
@@ -926,6 +957,6 @@ public class ArmasDoJogador : MonoBehaviour, ISaveState
         hud.alpha = some ? 0f : 1f;
         var d = Armas[Equipada];
         string extra = Equipada == "rifle" ? (Recarregando ? "  <color=#E8B04A>recarregando...</color>" : $"  {NoPente}/{capacidadePente}  <color=#B0A080>(+{MunicaoNaMochila()})</color>") : "";
-        hud.text = $"<size=70%><color=#B0A080>[Tab] mochila   [1-4] armas   [Q] largar   [H] lanterna</color></size>\n<color=#E8B04A>{d.nome}</color>{extra}";
+        hud.text = $"<size=70%><color=#B0A080>[Tab] segurar: armas · toque: mochila   [Q] largar   [H] lanterna</color></size>\n<color=#E8B04A>{d.nome}</color>{extra}";
     }
 }

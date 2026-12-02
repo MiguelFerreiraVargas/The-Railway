@@ -38,6 +38,15 @@ public class CorpoAnimado : MonoBehaviour
     public Transform MaoDireita { get; private set; }
 
     private Transform pelvis, spine, chest, head, coxaE, coxaD, canelaE, canelaD, peE, peD, bracoE, bracoD, antebracoE, antebracoD;
+    private Transform dedosD, polegarD1, polegarD2, dedosE, polegarE1, polegarE2;
+    [Tooltip("Para que lado os dedos fecham (depende do rig).")]
+    public float sinalDedos = 1f;
+
+    /// <summary>Arma na mão ("" = nenhuma): muda a pose de carregar.</summary>
+    public string Arma { get; set; } = "";
+    public Transform MaoEsquerda { get; private set; }
+    /// <summary>Onde o cabo passa: no meio da palma (entre o punho e a base dos dedos).</summary>
+    public Vector3 PegaDireita => MaoDireita == null ? Vector3.zero : dedosD != null ? Vector3.Lerp(MaoDireita.position, dedosD.position, 0.7f) : MaoDireita.position;
     private Transform[] ossos;
     private Quaternion[] bind;
     private Vector3 posModelo;
@@ -68,7 +77,10 @@ public class CorpoAnimado : MonoBehaviour
         bracoE = Osso("upper_arm_left", "LeftArm"); bracoD = Osso("upper_arm_right", "RightArm");
         antebracoE = Osso("forearm_left", "LeftForeArm"); antebracoD = Osso("forearm_right", "RightForeArm");
         MaoDireita = Osso("hand_right", "RightHand");
-        ossos = new[] { pelvis, spine, chest, head, coxaE, coxaD, canelaE, canelaD, peE, peD, bracoE, bracoD, antebracoE, antebracoD };
+        MaoEsquerda = Osso("hand_left", "LeftHand");
+        dedosD = OssoOpcional("f_middle.01.R", "RightHandMiddle1"); polegarD1 = OssoOpcional("thumb.01.R", "RightHandThumb1"); polegarD2 = OssoOpcional("thumb.02.R", "RightHandThumb2");
+        dedosE = OssoOpcional("f_middle.01.L", "LeftHandMiddle1"); polegarE1 = OssoOpcional("thumb.01.L", "LeftHandThumb1"); polegarE2 = OssoOpcional("thumb.02.L", "LeftHandThumb2");
+        ossos = new[] { pelvis, spine, chest, head, coxaE, coxaD, canelaE, canelaD, peE, peD, bracoE, bracoD, antebracoE, antebracoD, MaoEsquerda, dedosD, polegarD1, polegarD2, dedosE, polegarE1, polegarE2 };
         bind = new Quaternion[ossos.Length];
         for (int i = 0; i < ossos.Length; i++) if (ossos[i] != null) bind[i] = ossos[i].localRotation;
         posModelo = transform.localPosition;
@@ -82,6 +94,15 @@ public class CorpoAnimado : MonoBehaviour
         // O Animator importado do .fbx não tem clipes; desligado para não brigar com os ossos
         var anim = GetComponent<Animator>();
         if (anim != null) anim.enabled = false;
+    }
+
+    private Transform OssoOpcional(params string[] nomes)
+    {
+        var todos = GetComponentsInChildren<Transform>(true);
+        foreach (var nome in nomes)
+            foreach (var t in todos)
+                if (t.name == nome || t.name.EndsWith(":" + nome)) return t;
+        return null;
     }
 
     private Transform Osso(params string[] nomes)
@@ -120,8 +141,10 @@ public class CorpoAnimado : MonoBehaviour
         ultimaPos = raiz.position;
         float v;
         bool sentado = false;
-        foreach (var t in trens) if (t != null && t.IsInsideTrain) { sentado = true; break; }
+        bool descendo = false;
+        foreach (var t in trens) if (t != null) { if (t.IsInsideTrain) sentado = true; if (t.Descendo) descendo = true; }
         if (sentado) { v = 0f; d = Vector3.zero; }
+        else if (descendo) v = Mathf.Min(d.magnitude / dt, velocidadeAndar); // descendo do trem: pela posição
         else if (cc != null && cc.enabled)
         {
             var vc = cc.velocity; vc.y = 0f;
@@ -171,11 +194,18 @@ public class CorpoAnimado : MonoBehaviour
         float alvoSegurar = Segurando ? Suave((ts - momentoPegar) / Mathf.Max(0.05f, tempoSacar - momentoPegar)) : 0f;
         segurar = Segurando ? alvoSegurar : Mathf.MoveTowards(segurar, 0f, dt * 5f);
 
-        // Braços balançam ao contrário da perna do mesmo lado (o direito quase parado segurando a arma)
-        Girar(bracoE, dir, braco * sb);
-        Girar(bracoD, dir, -braco * sb * (1f - 0.75f * segurar) + 28f * gesto - 26f * segurar);
-        Girar(antebracoE, dir, -cotovelo - 6f * m * Suave(Mathf.Max(0f, -sb)));
-        Girar(antebracoD, dir, -cotovelo - 6f * m * Suave(Mathf.Max(0f, sb)) * (1f - segurar) - 18f * gesto - 48f * segurar);
+        // Braços balançam ao contrário da perna do mesmo lado (o direito quase parado segurando a arma).
+        // Cada arma tem um jeito de carregar: faca baixa na frente, machado caído ao lado, rifle na cintura
+        // com as duas mãos (a esquerda vai ao cano por IK, ver MaoEsquerdaEm)
+        float pegaBraco = Arma == "faca" ? -22f : Arma == "machado" ? -4f : Arma == "rifle" ? -8f : -26f;
+        float pegaAnte = Arma == "faca" ? -42f : Arma == "machado" ? -34f : Arma == "rifle" ? -62f : -48f;
+        float rifle = Arma == "rifle" ? segurar : 0f;
+        Girar(bracoE, dir, braco * sb * (1f - rifle) - 38f * rifle);
+        Girar(bracoD, dir, -braco * sb * (1f - 0.75f * segurar) + 28f * gesto + pegaBraco * segurar);
+        Girar(antebracoE, dir, -cotovelo - 6f * m * Suave(Mathf.Max(0f, -sb)) - 60f * rifle);
+        Girar(antebracoD, dir, -cotovelo - 6f * m * Suave(Mathf.Max(0f, sb)) * (1f - segurar) - 18f * gesto + pegaAnte * segurar);
+        // a mão com a arma vem para a frente do corpo (não aberta para o lado)
+        Girar(antebracoD, Vector3.up, -(Arma == "rifle" ? 30f : 22f) * segurar);
 
         // Golpe: o machado ergue e desce, a faca e o soco vão para a frente, o rifle dá um tranco
         float tg = Time.time - inicioGolpe;
@@ -218,9 +248,44 @@ public class CorpoAnimado : MonoBehaviour
         Girar(head, Vector3.up, -2f * s * m + 4f * gesto);
         Girar(head, dir, inclinarCorrer * 0.6f * r * m);
 
+        // Dedos fechados em volta do cabo (a esquerda só com o rifle)
+        FecharMao(MaoDireita, dedosD, polegarD1, polegarD2, segurar);
+        FecharMao(MaoEsquerda, dedosE, polegarE1, polegarE2, rifle);
+
         // Sobe e desce a cada passo, numa onda suave (dois picos por ciclo)
         float pulo = Mathf.Cos(2f * fase) * 0.5f * Mathf.Lerp(0.018f, 0.035f, r) * m;
         transform.localPosition = posModelo + new Vector3(0f, pulo + respira * 0.004f, 0f);
+    }
+
+    // dobra os dedos em volta do eixo que atravessa os nós dos dedos (do dedo para o polegar)
+    private void FecharMao(Transform mao, Transform dedos, Transform pol1, Transform pol2, float quanto)
+    {
+        if (mao == null || dedos == null || quanto < 0.01f) return;
+        Vector3 frente = (dedos.position - mao.position).normalized;
+        Vector3 lado = pol1 != null ? Vector3.ProjectOnPlane(pol1.position - dedos.position, frente).normalized : mao.right;
+        if (lado.sqrMagnitude < 1e-6f) return;
+        Girar(dedos, lado, 85f * quanto * sinalDedos);
+        if (pol1 != null) Girar(pol1, frente, -35f * quanto * sinalDedos);
+        if (pol2 != null) Girar(pol2, lado, 30f * quanto * sinalDedos);
+    }
+
+    /// <summary>
+    /// Leva a mão esquerda até um ponto (IK de dois ossos, por CCD) com o cotovelo virado para a "dica".
+    /// Chamado depois da pose (pela arma, no LateUpdate dela).
+    /// </summary>
+    public void MaoEsquerdaEm(Vector3 alvo, Vector3 dica)
+    {
+        if (bracoE == null || antebracoE == null || MaoEsquerda == null) return;
+        for (int i = 0; i < 8; i++)
+        {
+            antebracoE.rotation = Quaternion.FromToRotation(MaoEsquerda.position - antebracoE.position, alvo - antebracoE.position) * antebracoE.rotation;
+            bracoE.rotation = Quaternion.FromToRotation(MaoEsquerda.position - bracoE.position, alvo - bracoE.position) * bracoE.rotation;
+        }
+        Vector3 eixo = (alvo - bracoE.position).normalized;
+        Vector3 cot = Vector3.ProjectOnPlane(antebracoE.position - bracoE.position, eixo);
+        Vector3 quer = Vector3.ProjectOnPlane(dica - bracoE.position, eixo);
+        if (cot.sqrMagnitude > 1e-6f && quer.sqrMagnitude > 1e-6f)
+            bracoE.rotation = Quaternion.AngleAxis(Vector3.SignedAngle(cot, quer, eixo), eixo) * bracoE.rotation;
     }
 
     private static void Girar(Transform t, Vector3 eixo, float graus)

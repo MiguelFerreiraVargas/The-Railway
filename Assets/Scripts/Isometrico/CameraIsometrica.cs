@@ -79,9 +79,20 @@ public class CameraIsometrica : MonoBehaviour
         }
 
         var rot = Rotacao;
-        transform.SetPositionAndRotation(foco - rot * Vector3.forward * distAtual, rot);
+        Vector3 treme = Vector3.zero;
+        if (tremor > 0.001f && !parado)
+        {
+            treme = (rot * new Vector3(Random.Range(-1f, 1f), Random.Range(-1f, 1f), 0f)) * tremor * 0.25f;
+            tremor = Mathf.MoveTowards(tremor, 0f, Time.deltaTime * 2.5f);
+        }
+        transform.SetPositionAndRotation(foco - rot * Vector3.forward * distAtual + treme, rot);
         if (!Mathf.Approximately(cam.Lens.FieldOfView, campoDeVisao)) cam.Lens.FieldOfView = campoDeVisao;
     }
+
+    private static float tremor;
+
+    /// <summary>Um tranco curto na câmera (tiro, pancada).</summary>
+    public static void Tremer(float forca) => tremor = Mathf.Max(tremor, forca);
 
     /// <summary>Cola a câmera no jogador sem suavizar (ex.: depois de teleportar).</summary>
     public void Recentrar() => posicionada = false;
