@@ -64,6 +64,7 @@ public static partial class EstruturasBuilder
     {
         log = saida;
         var scene = EditorSceneManager.OpenScene(IsometricoBuilder.ScenePath, OpenSceneMode.Single);
+        GuardarModelosDoKit(log);
         GarantirLegivel(TambooFbx);
         GarantirLegivel(HouseFbx);
         recipientes = 0;
@@ -205,7 +206,7 @@ public static partial class EstruturasBuilder
             var so = new SerializedObject(j);
             so.FindProperty("acao").stringValue = "LER";
             so.FindProperty("nomeJornal").stringValue = Stephenson.Almanaque;
-            so.FindProperty("data").stringValue = $"George Stephenson - página {numero} de {Stephenson.TotalPaginas}";
+            so.FindProperty("data").stringValue = $"George Stephenson — página {numero} de {Stephenson.TotalPaginas}";
             so.FindProperty("manchete").stringValue = pag.manchete;
             so.FindProperty("corpo").stringValue = pag.corpo;
             so.FindProperty("flag").stringValue = Stephenson.Flag(numero);
@@ -542,13 +543,16 @@ public static partial class EstruturasBuilder
     private static readonly Movel BancoVnb = new Movel("Banquinho", Vector3.zero, false) { vnb = PastaVnb + "Livingroom/Stool.prefab" };
     private static readonly Movel CriadoVnb = new Movel("Criado-mudo", Vector3.zero, true) { vnb = PastaVnb + "Bedroom/Bed Table.prefab" };
     private static readonly Movel GaveteiroVnb = new Movel("Gaveteiro", Vector3.zero, false) { vnb = PastaVnb + "Bedroom/Drawer 1.prefab" };
+    // pia: lugar de cuidar da higiene (Lavatorio)
+    private static readonly Movel PiaVnb = new Movel("Pia", Vector3.zero, false) { vnb = PastaVnb + "Bathroom/Sink.prefab" };
 
     private static Movel[] KitDe(Tipo tipo)
     {
         switch (tipo)
         {
-            case Tipo.Casa: return new[] { MesinhaVnb, CriadoVnb, GaveteiroVnb, CadeiraVnb, Geladeira, Armario, Caixa };
-            case Tipo.CasaVelha: return new[] { CamaVnb, GuardaRoupaVnb, SofaVnb, EstanteVnb, MesaRedondaVnb, CadeiraVnb, GaveteiroVnb, GeladeiraVelha, Bancada, Caixote, Barril };
+            // a pia vem primeiro: toda casa tem onde se lavar
+            case Tipo.Casa: return new[] { PiaVnb, MesinhaVnb, CriadoVnb, CadeiraVnb, Geladeira, Armario, Caixa };
+            case Tipo.CasaVelha: return new[] { PiaVnb, CamaVnb, GuardaRoupaVnb, SofaVnb, EstanteVnb, MesaRedondaVnb, CadeiraVnb, GaveteiroVnb, GeladeiraVelha, Bancada, Caixote, Barril };
             case Tipo.Mercadinho: return new[] { Caixa, Caixote, Caixa, Barril };
             default: return new Movel[0];
         }
@@ -609,6 +613,7 @@ public static partial class EstruturasBuilder
             {
                 postos++;
                 RecipienteDoMovel(go, m.nome, nome, postos, rnd);
+                if (m == PiaVnb && go.GetComponent<Lavatorio>() == null) go.AddComponent<Lavatorio>();
                 if (m.superficie) superficies.Add(lugar);
                 evitar.Add((lugar.centro, 0.2f));
             }
@@ -748,10 +753,10 @@ public static partial class EstruturasBuilder
     }
 
     // móvel do pacote VNB (prefab da pasta CalebeAssets3D): o pivô vai para o chão, no meio do móvel
-    private static GameObject CriarDoVnb(string caminho, string nome, Transform pai)
+    internal static GameObject CriarDoVnb(string caminho, string nome, Transform pai)
     {
         var modelo = AssetDatabase.LoadAssetAtPath<GameObject>(caminho);
-        if (modelo == null) { log.AppendLine($"AVISO: {caminho} não achado"); return null; }
+        if (modelo == null) { log?.AppendLine($"AVISO: {caminho} não achado"); return null; }
         var raiz = new GameObject(nome).transform;
         var go = (GameObject)PrefabUtility.InstantiatePrefab(modelo, raiz);
         PrefabUtility.UnpackPrefabInstance(go, PrefabUnpackMode.Completely, InteractionMode.AutomatedAction);
@@ -1093,15 +1098,18 @@ public static partial class EstruturasBuilder
         }
         else if (modelo == "snack")
         {
-            var snacks = pecasTamboo.Values.Where(t => t.name.StartsWith("snack") && t.GetComponent<MeshFilter>() != null).ToList();
-            if (snacks.Count == 0) return null;
-            var go = CopiaDe(snacks[rnd.Next(snacks.Count)], pai);
+            // pacote de biscoito próprio (a peça "snack" do mercadinho era uma fileira inteira de salgadinhos)
+            var pacote = AssetDatabase.LoadAssetAtPath<GameObject>(PacoteDeBiscoito.Prefab);
+            if (pacote == null) { PacoteDeBiscoito.CriarAssets(log); pacote = AssetDatabase.LoadAssetAtPath<GameObject>(PacoteDeBiscoito.Prefab); }
+            if (pacote == null) return null;
+            var go = (GameObject)PrefabUtility.InstantiatePrefab(pacote, pai);
+            PrefabUtility.UnpackPrefabInstance(go, PrefabUnpackMode.Completely, InteractionMode.AutomatedAction);
+            go.transform.localScale = new Vector3(1f / pai.lossyScale.x, 1f / pai.lossyScale.y, 1f / pai.lossyScale.z);
             return go;
         }
         else
         {
-            var kit = GameObject.Find("Survival");
-            src = kit != null ? kit.transform.Find(modelo)?.gameObject : null;
+            src = ModelosDoKit.Achar(modelo)?.gameObject;
         }
         if (src == null) { log.AppendLine($"AVISO: modelo de suprimento \"{modelo}\" não achado"); return null; }
         var copia = Object.Instantiate(src, pai);
@@ -1109,6 +1117,41 @@ public static partial class EstruturasBuilder
         copia.transform.localScale = Vector3.Scale(src.transform.lossyScale, new Vector3(1f / pai.lossyScale.x, 1f / pai.lossyScale.y, 1f / pai.lossyScale.z));
         copia.SetActive(true);
         return copia;
+    }
+
+    // ================================================================== modelos do kit
+
+    private static readonly string[] PecasDoKit = { "Water", "Can", "Can_Soda", "Ammunition", "Battery", "match" };
+
+    /// <summary>
+    /// Guarda escondidas (num objeto "Modelos do Kit", com as peças desligadas) as peças do kit de
+    /// sobrevivência que viram suprimentos e itens largados, para elas não depender de continuarem no kit da cena.
+    /// </summary>
+    public static void GuardarModelosDoKit(StringBuilder saida)
+    {
+        var kit = GameObject.Find("Survival");
+        var fbx = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Models/Survival/Models/Survival.fbx");
+        if (kit == null || fbx == null) { saida.AppendLine("AVISO: sem o kit Survival (cena ou FBX) para guardar os modelos"); return; }
+        var guardados = GameObject.Find(ModelosDoKit.NomeGuardados);
+        if (guardados == null) guardados = new GameObject(ModelosDoKit.NomeGuardados);
+        guardados.transform.SetPositionAndRotation(kit.transform.position, kit.transform.rotation);
+        guardados.transform.localScale = kit.transform.lossyScale;
+        int novas = 0;
+        foreach (var nome in PecasDoKit)
+        {
+            if (guardados.transform.Find(nome) != null) continue;
+            var fonte = fbx.transform.Find(nome);
+            if (fonte == null) { saida.AppendLine($"AVISO: peça {nome} não existe no Survival.fbx"); continue; }
+            var copia = Object.Instantiate(fonte.gameObject, guardados.transform, false);
+            copia.name = nome;
+            copia.transform.localPosition = fonte.localPosition;
+            copia.transform.localRotation = fonte.localRotation;
+            copia.transform.localScale = fonte.localScale;
+            foreach (var c in copia.GetComponentsInChildren<Collider>(true)) Object.DestroyImmediate(c);
+            copia.SetActive(false);
+            novas++;
+        }
+        if (novas > 0) saida.AppendLine($"modelos do kit guardados: {novas} peças em \"{ModelosDoKit.NomeGuardados}\"");
     }
 
     // ================================================================== utilidades
