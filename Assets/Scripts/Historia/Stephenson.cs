@@ -27,7 +27,7 @@ public static class Stephenson
         {
             manchete = "Killingworth e a Blücher",
             corpo = "Em 1811, Stephenson consertou uma bomba d'água que nenhum engenheiro conseguia fazer funcionar na mina de Killingworth. Virou o responsável por todas as máquinas da mina.\n\n" +
-                    "Em 1814 construiu a sua primeira locomotiva, a Blücher. Ela puxava 30 toneladas de carvão morro acima, a uns 6 km/h. Foi uma das primeiras a usar rodas com friso, que seguram a roda em cima do trilho - como as de hoje.",
+                    "Em 1814 construiu a sua primeira locomotiva, a Blücher. Ela puxava 30 toneladas de carvão morro acima, a uns 6 km/h. Foi uma das primeiras a usar rodas com friso, que seguram a roda em cima do trilho — como as de hoje.",
             fala = "Rodas com friso. Olhei pro trem lá fora... é a mesma roda.",
         },
         new Pagina
@@ -40,7 +40,7 @@ public static class Stephenson
         new Pagina
         {
             manchete = "27 de setembro de 1825",
-            corpo = "Nesse dia abriu a ferrovia Stockton-Darlington, a primeira ferrovia pública do mundo a usar locomotivas a vapor. Stephenson era o engenheiro da obra.\n\n" +
+            corpo = "Nesse dia abriu a ferrovia Stockton–Darlington, a primeira ferrovia pública do mundo a usar locomotivas a vapor. Stephenson era o engenheiro da obra.\n\n" +
                     "Ele mesmo conduziu a Locomotion nº 1, puxando vagões de carvão e um vagão com passageiros. Uma multidão correu ao lado dos trilhos. Em alguns trechos, o trem passou dos 20 km/h.",
             fala = "Uma multidão correndo do lado do trem. Faz tempo que eu não vejo multidão nenhuma.",
         },
@@ -48,27 +48,27 @@ public static class Stephenson
         {
             manchete = "O pântano de Chat Moss",
             corpo = "Para ligar Liverpool a Manchester, a ferrovia tinha que atravessar Chat Moss, um pântano tão mole que um homem afundava andando nele. Diziam que era impossível.\n\n" +
-                    "Stephenson mandou forrar o caminho com feixes de galhos e urze, uma camada por cima da outra, e assentou os trilhos em cima. A linha \"boiou\" sobre o pântano - e está lá até hoje.",
+                    "Stephenson mandou forrar o caminho com feixes de galhos e urze, uma camada por cima da outra, e assentou os trilhos em cima. A linha \"boiou\" sobre o pântano — e está lá até hoje.",
             fala = "Fez trilho boiar num pântano. Tem gente que não desiste mesmo.",
         },
         new Pagina
         {
             manchete = "As provas de Rainhill",
-            corpo = "Em outubro de 1829, os donos da ferrovia Liverpool-Manchester fizeram um concurso para escolher a locomotiva da linha. Cinco máquinas se inscreveram.\n\n" +
+            corpo = "Em outubro de 1829, os donos da ferrovia Liverpool–Manchester fizeram um concurso para escolher a locomotiva da linha. Cinco máquinas se inscreveram.\n\n" +
                     "A Rocket, construída por George e pelo filho Robert, foi a única que completou todas as provas. Chegou a uns 48 km/h e ganhou o prêmio de 500 libras. A caldeira com vários tubos dentro virou o padrão das locomotivas a vapor por mais de cem anos.",
-            fala = "Pai e filho construindo uma máquina juntos. Não lembro do meu pai. Não lembro de nada.",
+            fala = "Pai e filho construindo uma máquina juntos. Não me lembro do meu pai. Não me lembro de nada.",
         },
         new Pagina
         {
-            manchete = "Liverpool-Manchester, 1830",
-            corpo = "A ferrovia Liverpool-Manchester abriu em 15 de setembro de 1830: a primeira linha entre duas cidades, com horários fixos e quase só locomotivas a vapor.\n\n" +
-                    "No dia da festa, o deputado William Huskisson desceu do trem nos trilhos e foi atingido pela Rocket. Stephenson o levou no trem mais rápido que conseguiu para buscar socorro. Ele não sobreviveu. O trem já mudava o mundo - e mostrava que também podia ser perigoso.",
+            manchete = "Liverpool–Manchester, 1830",
+            corpo = "A ferrovia Liverpool–Manchester abriu em 15 de setembro de 1830: a primeira linha entre duas cidades, com horários fixos e quase só locomotivas a vapor.\n\n" +
+                    "No dia da festa, o deputado William Huskisson desceu do trem nos trilhos e foi atingido pela Rocket. Stephenson o levou no trem mais rápido que conseguiu para buscar socorro. Ele não sobreviveu. O trem já mudava o mundo — e mostrava que também podia ser perigoso.",
             fala = "Nunca desça nos trilhos com o trem andando. Anotado.",
         },
         new Pagina
         {
             manchete = "A medida que ficou",
-            corpo = "A distância entre os trilhos que Stephenson usou em Killingworth - 4 pés e 8 polegadas e meia, ou 1.435 mm - veio dos vagões de carvão da região. Ele usou a mesma medida em todas as suas ferrovias.\n\n" +
+            corpo = "A distância entre os trilhos que Stephenson usou em Killingworth — 4 pés e 8 polegadas e meia, ou 1.435 mm — veio dos vagões de carvão da região. Ele usou a mesma medida em todas as suas ferrovias.\n\n" +
                     "Em 1846, a Inglaterra fez dela a bitola oficial. Hoje mais da metade das ferrovias do mundo usa a mesma medida. George Stephenson morreu em 12 de agosto de 1848, em Chesterfield. Ficou conhecido como o pai das ferrovias.",
             fala = "Um metro, quarenta e três e meio. Esses trilhos aqui seguem a régua dele até hoje.",
         },

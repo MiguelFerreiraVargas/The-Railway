@@ -9,9 +9,9 @@ using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
 /// <summary>
-/// A base do rádio (coordenadas -132 432 -22), no fim da ferrovia. Quando o Cândido chega, não tem
-/// mais ninguém: os suprimentos acabaram, a base foi saqueada e o rádio parou. No portão, E entra e
-/// começa a cena final: ele anda pela base vazia, as pessoas que ficaram saem do escuro e o cercam.
+/// A base do rádio (coordenadas -132 432 -22), no fim da ferrovia. Quando o Cândido chega, não resta
+/// ninguém: os suprimentos acabaram, todos foram embora e o rádio parou quando a bateria acabou.
+/// No portão, E entra e começa a cena final: ele anda pela base vazia, sozinho.
 /// Tela preta, créditos subindo e volta para o menu.
 /// </summary>
 public class ChegadaBase : Interagivel
@@ -21,10 +21,6 @@ public class ChegadaBase : Interagivel
 
     public string cenaMenu = "Menu";
     public TMP_FontAsset fonte;
-    [Tooltip("Quantas pessoas cercam o Cândido no final.")]
-    public int quantasPessoas = 8;
-    [Tooltip("Modelos das pessoas do final (personagens da pasta CalebeAssets3D/Characters_psx). Vazio = cópias escuras do Cândido.")]
-    public GameObject[] modelosPessoas = new GameObject[0];
 
     /// <summary>Só para testes: a cena chama isto em cada momento importante (nome do momento).</summary>
     public static System.Action<string> Momento;
@@ -125,28 +121,24 @@ public class ChegadaBase : Interagivel
             "Não tem ninguém.",
             "As barracas no chão. A fogueira apagada faz dias.",
             "Os caixotes... vazios. Os suprimentos acabaram.",
-            "Então foi por isso que o rádio parou.",
+            "O rádio ficou chamando sozinho até a bateria acabar.",
         };
         float tempoFalas = 0f;
         foreach (var f in falas) tempoFalas += Mathf.Clamp(f.Length * 0.07f, 2.6f, 4.5f) + 0.6f;
         StartCoroutine(Mover(cam.transform, Ombro(3.2f, 2.1f), Ombro(2.2f, 1.8f), dentro + olhar * 6f + Vector3.up * 0.8f, tempoFalas));
         foreach (var f in falas) yield return Legenda(f);
 
-        // eles saem do escuro
-        var pessoas = CriarPessoas(dentro, olhar);
-        Momento?.Invoke("pessoas");
-        yield return Legenda("...");
-        StartCoroutine(Andar(pessoas, dentro, 9f));
-        // a câmera sobe devagar: dá para ver o cerco se fechando
-        Vector3 alto = dentro + Vector3.up * 11f - olhar * 5f;
-        StartCoroutine(Mover(cam.transform, cam.transform.position, alto, dentro, 9f));
+        // não resta ninguém: a câmera sobe devagar e mostra o Cândido sozinho no meio da base vazia
+        Momento?.Invoke("sozinho");
+        Vector3 alto = dentro + Vector3.up * 13f - olhar * 4f;
+        StartCoroutine(Mover(cam.transform, cam.transform.position, alto, dentro, 11f));
         if (jogador != null) StartCoroutine(Girar(jogador, 9f));
-        yield return Legenda("Tem gente. Eles estavam aqui o tempo todo.");
-        yield return Legenda("Esperando o trem.");
-        yield return Esperar(2.2f);
-        Momento?.Invoke("cercado");
-        yield return Legenda("Eles não vieram me salvar.");
-        yield return Esperar(0.8f);
+        yield return Legenda("Eu cheguei.");
+        yield return Legenda("E não sobrou ninguém para me receber.");
+        yield return Esperar(1.5f);
+        Momento?.Invoke("fim da cena");
+        yield return Legenda("Só eu.");
+        yield return Esperar(1.2f);
 
         // corte seco para o preto
         preto.alpha = 1f;
@@ -180,103 +172,7 @@ public class ChegadaBase : Interagivel
         return p;
     }
 
-    // ------------------------------------------------------------------ as pessoas
-
-    private List<Transform> CriarPessoas(Vector3 centro, Vector3 olhar)
-    {
-        var lista = new List<Transform>();
-        var modelo = FindFirstObjectByType<CorpoAnimado>();
-        var rnd = new System.Random(66);
-        var modelos = modelosPessoas != null ? modelosPessoas.Where(m => m != null).ToArray() : new GameObject[0];
-        if (modelo == null && modelos.Length == 0) return lista;
-        for (int i = 0; i < quantasPessoas; i++)
-        {
-            // em volta, mais para os lados e para trás (de onde a câmera não olhava)
-            float ang = (i + 0.5f) * 360f / quantasPessoas + rnd.Next(-12, 12);
-            Vector3 dir = Quaternion.Euler(0f, ang, 0f) * olhar;
-            Vector3 pos = Chao(centro + dir * (10f + rnd.Next(0, 30) / 10f));
-            var raiz = new GameObject("Pessoa " + (i + 1)).transform;
-            raiz.SetPositionAndRotation(pos, Quaternion.LookRotation(-dir, Vector3.up));
-            if (modelos.Length > 0)
-            {
-                lista.Add(raiz);
-                Personagem(modelos[i % modelos.Length], raiz, 1.62f + rnd.Next(0, 22) / 100f);
-                continue;
-            }
-            var corpo = Instantiate(modelo.gameObject, raiz);
-            corpo.transform.localPosition = modelo.transform.localPosition;
-            corpo.transform.localRotation = modelo.transform.localRotation;
-            corpo.transform.localScale = modelo.transform.localScale * (0.92f + rnd.Next(0, 14) / 100f);
-            var ca = corpo.GetComponent<CorpoAnimado>();
-            ca.raiz = raiz;
-            ca.Segurando = false;
-            // roupas sujas e escuras, cada um de um jeito
-            float tom = 0.28f + rnd.Next(0, 20) / 100f;
-            foreach (var r in corpo.GetComponentsInChildren<Renderer>())
-            {
-                r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
-                foreach (var m in r.materials)
-                {
-                    if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", m.GetColor("_BaseColor") * new Color(tom, tom * 0.95f, tom * 0.9f, 1f));
-                    else if (m.HasProperty("_Color")) m.color *= new Color(tom, tom, tom, 1f);
-                }
-            }
-            lista.Add(raiz);
-        }
-        return lista;
-    }
-
-    // um dos personagens PSX: altura de gente, escuro como quem está há dias no frio, animado por código
-    private static void Personagem(GameObject modelo, Transform raiz, float altura)
-    {
-        var p = Instantiate(modelo, raiz);
-        p.transform.localPosition = Vector3.zero;
-        p.transform.localRotation = Quaternion.identity;
-        var rs = p.GetComponentsInChildren<Renderer>();
-        if (rs.Length > 0)
-        {
-            var b = rs[0].bounds; foreach (var r in rs) b.Encapsulate(r.bounds);
-            if (b.size.y > 0.01f) p.transform.localScale *= altura / b.size.y;
-            b = rs[0].bounds; foreach (var r in rs) b.Encapsulate(r.bounds);
-            p.transform.position += new Vector3(0f, raiz.position.y - b.min.y, 0f);
-        }
-        foreach (var r in p.GetComponentsInChildren<Renderer>())
-        {
-            r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
-            foreach (var m in r.materials)
-                if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", m.GetColor("_BaseColor") * new Color(0.62f, 0.6f, 0.58f, 1f));
-        }
-        var anim = p.AddComponent<CorpoAnimado>();
-        anim.raiz = raiz;
-    }
-
-    // andam até fechar um círculo em volta do Cândido
-    private IEnumerator Andar(List<Transform> pessoas, Vector3 centro, float duracao)
-    {
-        var inicio = pessoas.Select(p => p.position).ToList();
-        var fim = new List<Vector3>();
-        for (int i = 0; i < pessoas.Count; i++)
-        {
-            Vector3 dir = inicio[i] - centro; dir.y = 0f;
-            fim.Add(Chao(centro + dir.normalized * 2.1f));
-        }
-        var atraso = pessoas.Select((p, i) => (i % 3) * 0.6f).ToList();
-        for (float t = 0f; t < duracao; t += Time.unscaledDeltaTime * Velocidade)
-        {
-            for (int i = 0; i < pessoas.Count; i++)
-            {
-                if (pessoas[i] == null) continue;
-                float k = Mathf.Clamp01((t - atraso[i]) / (duracao - 1.8f));
-                k = k * k * (3f - 2f * k);
-                Vector3 p = Chao(Vector3.Lerp(inicio[i], fim[i], k));
-                Vector3 ver = centro - p; ver.y = 0f;
-                pessoas[i].SetPositionAndRotation(p, Quaternion.Slerp(pessoas[i].rotation, Quaternion.LookRotation(ver, Vector3.up), 0.1f));
-            }
-            yield return null;
-        }
-    }
-
-    // o Cândido vira devagar, olhando para quem chega
+    // o Cândido vira devagar, olhando a base vazia em volta
     private IEnumerator Girar(Transform jogador, float duracao)
     {
         var de = jogador.rotation;

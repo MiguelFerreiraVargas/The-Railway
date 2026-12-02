@@ -16,7 +16,6 @@ public static class CreditosDoJogo
     {
         ("PERSONAGENS", new[]
         {
-            "Characters PSX",
             "male_casual (corpo do Cândido)",
         }),
         ("CENÁRIO E OBJETOS", new[]

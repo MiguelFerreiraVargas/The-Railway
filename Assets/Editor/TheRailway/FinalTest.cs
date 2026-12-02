@@ -79,48 +79,16 @@ public static class FinalTest
         ultimoMomento = nome;
         log.AppendLine($"  momento: {nome} ({EditorApplication.timeSinceStartup - inicio:0} s)");
         var cam = GameObject.Find("Camera do Final")?.GetComponent<Camera>();
-        if (nome == "base vazia" || nome == "pessoas" || nome == "cercado")
+        if (nome == "base vazia" || nome == "sozinho" || nome == "fim da cena")
         {
             if (cam != null) CamTest.Foto("final_" + nome.Replace(' ', '_'), cam);
             else log.AppendLine("    sem câmera do final");
         }
-        if (nome == "pessoas")
+        if (nome == "fim da cena")
         {
-            var p1 = GameObject.Find("Pessoa 1");
-            var ca = p1 != null ? p1.GetComponentInChildren<CorpoAnimado>() : null;
-            if (ca != null)
-            {
-                var f = typeof(CorpoAnimado).GetField("quedaE", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
-                var be = typeof(CorpoAnimado).GetField("bracoE", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).GetValue(ca) as Transform;
-                var ae = typeof(CorpoAnimado).GetField("antebracoE", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).GetValue(ca) as Transform;
-                var smr = p1.GetComponentInChildren<SkinnedMeshRenderer>();
-                var an = p1.GetComponentInChildren<Animator>();
-                log.AppendLine($"    diag: quedaE {f.GetValue(ca)}, braço {(be != null ? be.name : "-")}, dir {(be != null && ae != null ? (ae.position - be.position).normalized.ToString("F2") : "-")}, skinned {(smr != null ? smr.bones.Length : -1)} ossos, animator {(an != null ? an.enabled.ToString() : "nenhum")}");
-            }
-        }
-        if (nome == "cercado")
-        {
-            var jog = UnityEngine.Object.FindFirstObjectByType<FirstPersonController>();
-            var pessoas = UnityEngine.Object.FindObjectsByType<Transform>(FindObjectsSortMode.None).Where(t => t.name.StartsWith("Pessoa ")).ToList();
-            float maior = pessoas.Count > 0 ? pessoas.Max(p => Vector3.Distance(new Vector3(p.position.x, 0, p.position.z), new Vector3(jog.transform.position.x, 0, jog.transform.position.z))) : -1f;
-            Check(pessoas.Count >= 6, $"pessoas na cena final: {pessoas.Count}");
-            if (pessoas.Count > 0)
-            {
-                var pp = pessoas[0];
-                var go = new GameObject("Camera Perto");
-                var c = go.AddComponent<Camera>();
-                c.fieldOfView = 40f;
-                Vector3 lado = Vector3.Cross(Vector3.up, pp.forward).normalized;
-                go.transform.position = pp.position + pp.forward * 2.6f + lado * 1.2f + Vector3.up * 1.4f;
-                go.transform.LookAt(pp.position + Vector3.up * 1.0f);
-                var luz = new GameObject("Luz Perto").AddComponent<Light>();
-                luz.type = LightType.Point; luz.range = 8f; luz.intensity = 4f;
-                luz.transform.position = go.transform.position + Vector3.up;
-                CamTest.Foto("final_perto", c);
-                UnityEngine.Object.DestroyImmediate(luz.gameObject);
-                UnityEngine.Object.DestroyImmediate(go);
-            }
-            Check(maior > 0f && maior < 4f, $"o cerco fechou em volta do Cândido (mais longe a {maior:0.0} m)");
+            // não resta ninguém: só o Cândido na base
+            int gente = UnityEngine.Object.FindObjectsByType<CorpoAnimado>(FindObjectsSortMode.None).Length;
+            Check(gente == 1, $"no final só resta o Cândido ({gente} corpo(s) na cena)");
         }
         if (nome == "creditos") inicioCreditos = (float)EditorApplication.timeSinceStartup;
     }
