@@ -42,6 +42,29 @@ public class PlayerInventory : MonoBehaviour
     /// <summary>Avisado quando algo nao coube (id do item).</summary>
     public static event Action<string> NaoCoube;
 
+    // Grade da mochila: o que limita é o espaço (cada item ocupa células), o peso fica só de informação
+    public const int BolsosLargura = 4, BolsosAltura = 2, MochilaLargura = 8, MochilaAltura = 6;
+    private GradeDaMochila grade;
+    public GradeDaMochila Grade
+    {
+        get
+        {
+            if (grade == null) grade = new GradeDaMochila(TemMochila ? MochilaLargura : BolsosLargura, TemMochila ? MochilaAltura : BolsosAltura);
+            if (TemMochila) grade.Redimensionar(MochilaLargura, MochilaAltura);
+            else grade.Redimensionar(BolsosLargura, BolsosAltura);
+            return grade;
+        }
+    }
+
+    private void Mudou()
+    {
+        if (slots != null) Grade.Sincronizar(slots);
+        OnInventoryChanged?.Invoke();
+    }
+
+    /// <summary>A grade mudou de arrumação (peça movida/girada na tela).</summary>
+    public void AvisarMudanca() => OnInventoryChanged?.Invoke();
+
     private void Awake()
     {
         if (Instance != null && Instance != this)
@@ -68,11 +91,11 @@ public class PlayerInventory : MonoBehaviour
         if (itemId == "mochila")
         {
             GameFlags.Set(FlagMochila);
-            OnInventoryChanged?.Invoke();
+            Mudou();
             return true;
         }
 
-        if (PesoAtual + Itens.Peso(itemId) * amount > Capacidade + 0.0001f)
+        if (!Grade.Cabe(itemId, amount))
         {
             NaoCoube?.Invoke(itemId);
             return false;
@@ -83,7 +106,7 @@ public class PlayerInventory : MonoBehaviour
             if (slot.itemId == itemId)
             {
                 slot.quantity += amount;
-                OnInventoryChanged?.Invoke();
+                Mudou();
                 return true;
             }
         }
@@ -94,12 +117,12 @@ public class PlayerInventory : MonoBehaviour
             {
                 slot.itemId = itemId;
                 slot.quantity = amount;
-                OnInventoryChanged?.Invoke();
+                Mudou();
                 return true;
             }
         }
 
-        Debug.Log("Invent�rio cheio, n�o coube: " + itemId);
+        Debug.Log("Inventário cheio, não coube: " + itemId);
         return false;
     }
 
@@ -117,7 +140,7 @@ public class PlayerInventory : MonoBehaviour
                     slot.quantity = 0;
                 }
 
-                OnInventoryChanged?.Invoke();
+                Mudou();
                 return true;
             }
         }
@@ -155,7 +178,7 @@ public class PlayerInventory : MonoBehaviour
             slot.quantity = 0;
         }
 
-        OnInventoryChanged?.Invoke();
+        Mudou();
     }
 
     public IReadOnlyList<InventorySlot> Slots => slots;
