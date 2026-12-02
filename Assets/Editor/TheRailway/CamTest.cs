@@ -7,7 +7,7 @@ using UnityEditor.SceneManagement;
 using UnityEngine;
 
 /// <summary>
-/// Teste em Play da câmera automática (isométrica fora, primeira pessoa dentro da casa) e do gesto
+/// Teste em Play da câmera (isométrica sempre; mais perto dentro da casa) e do gesto
 /// de sacar a arma na isométrica. Tira fotos da câmera. Relatório: Temp/TheRailway/camtest.txt.
 /// </summary>
 [InitializeOnLoad]
@@ -20,7 +20,7 @@ public static class CamTest
     private static readonly StringBuilder log = new StringBuilder();
     private static double inicio = -1;
     private static int etapa, falhas;
-    private static float marca;
+    private static float marca, distFora;
 
     static CamTest()
     {
@@ -135,7 +135,8 @@ public static class CamTest
             case 2:
                 if (t - marca < 2f) break;
                 log.AppendLine($"  diag: frames {Time.frameCount}, time {Time.time:0.0}");
-                Check(!Estrutura.AlgumaComJogador && modo.Isometrico, "fora da casa: câmera isométrica");
+                Check(!Estrutura.AlgumaComJogador && modo.Isometrico, "fora da casa: isométrica");
+                distFora = UnityEngine.Object.FindFirstObjectByType<CameraIsometrica>().distancia;
                 inv.AddItem("faca", 1);
                 armas.Equipar("faca");
                 Avanca(t);
@@ -161,7 +162,11 @@ public static class CamTest
             case 5:
                 if (t - marca < 2f) break;
                 Check(Estrutura.AlgumaComJogador, "teleportado para dentro da casa");
-                Check(modo.Atual == ModoCamera.Modo.PrimeiraPessoa, "dentro da casa: primeira pessoa sozinho");
+                Check(modo.Atual == ModoCamera.Modo.Isometrico, "dentro da casa: isométrica");
+                {
+                    var ci = UnityEngine.Object.FindFirstObjectByType<CameraIsometrica>();
+                    Check(ci.Interior && ci.distancia < distFora, $"dentro da casa: câmera chega mais perto ({distFora:0.0} -> {ci.distancia:0.0})");
+                }
                 Foto("camtest_2_dentro");
                 var en2 = dom.transform.Find("Entrada");
                 var de2 = dom.transform.Find("Dentro");
@@ -173,7 +178,10 @@ public static class CamTest
 
             case 6:
                 if (t - marca < 2f) break;
-                Check(modo.Isometrico, "saiu da casa: volta para a isométrica sozinho");
+                {
+                    var ci = UnityEngine.Object.FindFirstObjectByType<CameraIsometrica>();
+                    Check(modo.Isometrico && !ci.Interior && Mathf.Approximately(ci.distancia, distFora), "saiu da casa: continua isométrica e volta a distância de fora");
+                }
                 Fim();
                 break;
         }

@@ -87,6 +87,8 @@ public static class ArvoreTest
 
             case 1:
                 {
+                    // a isométrica só existe dentro das estruturas; aqui ela é ligada à mão para testar as árvores
+                    ModoCamera.Instance.Definir(ModoCamera.Modo.Isometrico);
                     // árvore mais perto do Cândido, longe de casas
                     var p0 = fpc.transform.position;
                     arvore = UnityEngine.Object.FindObjectsByType<MeshCollider>(FindObjectsSortMode.None)
@@ -116,8 +118,9 @@ public static class ArvoreTest
                     var tronco = arvore.GetComponent<Renderer>();
                     var copa = arvore.GetComponentsInChildren<Renderer>().FirstOrDefault(r => r != tronco);
                     Check(ModoCamera.Instance.Isometrico, "câmera isométrica");
-                    Check(tronco != null && tronco.shadowCastingMode != ShadowCastingMode.ShadowsOnly, "tronco (com colisor) continua à vista");
-                    Check(copa != null && copa.shadowCastingMode == ShadowCastingMode.ShadowsOnly, "copa que tampa o Cândido some");
+                    Check(tronco != null && tronco.sharedMaterial != null && tronco.sharedMaterial.name.Contains("(transparente)"), $"tronco que tampa o Cândido fica transparente ({tronco?.sharedMaterial?.name})");
+                    Check(copa != null && copa.sharedMaterial != null && copa.sharedMaterial.name.Contains("(transparente)"), "copa que tampa o Cândido fica transparente");
+                    Check(tronco != null && tronco.enabled && tronco.shadowCastingMode != ShadowCastingMode.ShadowsOnly, "a árvore não some (continua desenhada)");
                     CamTest.Foto("arvore_atras");
                     // longe da árvore: a copa volta
                     Vector3 f = Vector3.ProjectOnPlane(Camera.main.transform.forward, Vector3.up).normalized;
@@ -133,7 +136,7 @@ public static class ArvoreTest
                 {
                     var tronco = arvore.GetComponent<Renderer>();
                     var copa = arvore.GetComponentsInChildren<Renderer>().FirstOrDefault(r => r != tronco);
-                    Check(copa != null && copa.shadowCastingMode != ShadowCastingMode.ShadowsOnly, "na frente da árvore, a copa volta");
+                    Check(copa != null && copa.sharedMaterial != null && !copa.sharedMaterial.name.Contains("(transparente)"), "na frente da árvore, ela volta ao normal");
                     CamTest.Foto("arvore_na_frente");
                     Fim();
                 }

@@ -4,8 +4,8 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 
 /// <summary>
-/// Câmera do jogador: isométrica estilo Project Zomboid do lado de fora e primeira pessoa dentro
-/// das casas e estruturas. A troca é sempre automática (não tem tecla nem opção para escolher).
+/// Câmera do jogador: isométrica estilo Project Zomboid o jogo todo (não tem mais primeira pessoa).
+/// Dentro das casas e estruturas ela chega mais perto e olha mais de cima, sozinha.
 /// Na isométrica o WASD anda em relação à tela, o Cândido vira para onde anda, o corpo aparece e o mouse fica livre.
 /// Usa o mesmo FirstPersonController (gravidade, stamina, passos continuam iguais).
 /// </summary>
@@ -72,8 +72,10 @@ public class ModoCamera : MonoBehaviour
         if (modo != Atual) Aplicar(modo, instantaneo: false);
     }
 
-    /// <summary>Fora: isométrica. Dentro de uma casa ou estrutura: primeira pessoa.</summary>
-    private static Modo ModoPara(bool dentro) => dentro ? Modo.PrimeiraPessoa : Modo.Isometrico;
+    /// <summary>Sempre isométrica; dentro ou fora só muda a distância (ver Update).</summary>
+    private static Modo ModoPara(bool dentro) => Modo.Isometrico;
+
+    private float distanciaFora = -1f;
 
     private void Aplicar(Modo modo, bool instantaneo)
     {
@@ -119,6 +121,13 @@ public class ModoCamera : MonoBehaviour
         else if (mudouEm >= 0f && Time.time - mudouEm >= tempoParaTrocar)
         {
             mudouEm = -1f;
+            // dentro da estrutura a câmera isométrica chega mais perto e olha mais de cima
+            if (cameraIsometrica != null)
+            {
+                if (dentro && !cameraIsometrica.Interior) { distanciaFora = cameraIsometrica.distancia; cameraIsometrica.distancia = cameraIsometrica.distanciaInterior; }
+                else if (!dentro && cameraIsometrica.Interior && distanciaFora > 0f) cameraIsometrica.distancia = distanciaFora;
+                cameraIsometrica.Interior = dentro;
+            }
             Definir(ModoPara(dentro));
         }
 

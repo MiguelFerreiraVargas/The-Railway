@@ -109,6 +109,7 @@ public static class ChaoTest
 
             case 2:
                 if (t - marca < 2f) break;
+                ModoCamera.Instance.Definir(ModoCamera.Modo.Isometrico); // o painel com o mouse é da isométrica
                 CamTest.Foto("chao_1_isometrica");
                 // de perto, olhando de cima e de lado
                 var go = new GameObject("Camera de Teste");
