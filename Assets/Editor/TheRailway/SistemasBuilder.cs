@@ -103,7 +103,8 @@ public static class SistemasBuilder
 
         // ---------------------------------------------------------------- lanterna e pilhas pelas casas
         var lanternaModelo = Camera.main != null ? Camera.main.transform.Find("Lantern") : null;
-        var pilhaModelo = kit != null ? kit.transform.Find("Battery") : null;
+        EstruturasBuilder.GuardarModelosDoKit(log);
+        var pilhaModelo = ModelosDoKit.Achar("Battery");
         Achados(lanternaModelo != null ? lanternaModelo.gameObject : null, pilhaModelo != null ? pilhaModelo.gameObject : null);
 
         // ---------------------------------------------------------------- animais
@@ -564,14 +565,24 @@ public static class SistemasBuilder
         var arvore = AcharArvore(veg);
         var matPedra = MatPedra();
 
+        // mais coisa no caminho: árvores, pedras, cervos e lobos espalhados pela linha toda
         var planos = new (float t, EventoFerrovia.Tipo tipo)[]
         {
+            (0.07f, EventoFerrovia.Tipo.Animais),
             (0.12f, EventoFerrovia.Tipo.ArvoreCaida),
-            (0.27f, EventoFerrovia.Tipo.Animais),
+            (0.19f, EventoFerrovia.Tipo.Pedras),
+            (0.27f, EventoFerrovia.Tipo.Lobos),
+            (0.34f, EventoFerrovia.Tipo.ArvoreCaida),
+            (0.41f, EventoFerrovia.Tipo.Animais),
             (0.47f, EventoFerrovia.Tipo.Pedras),
+            (0.55f, EventoFerrovia.Tipo.Lobos),
             (0.62f, EventoFerrovia.Tipo.ArvoreCaida),
+            (0.70f, EventoFerrovia.Tipo.Animais),
             (0.80f, EventoFerrovia.Tipo.Pedras),
+            (0.87f, EventoFerrovia.Tipo.Lobos),
         };
+        var rochas = new[] { "Rock 1", "Rock 2", "Rock 3" }.Select(r => AssetDatabase.LoadAssetAtPath<GameObject>($"Assets/CalebeAssets3D/VNB - Home Set/Prefabs/Backyard/{r}.prefab")).Where(r => r != null).ToArray();
+        PoeiraNosResources();
         int n = 0;
         foreach (var (t, tipo) in planos)
         {
@@ -584,10 +595,11 @@ public static class SistemasBuilder
             var ev = go.AddComponent<EventoFerrovia>();
             ev.tipo = tipo; ev.t = t; ev.flag = $"ferrovia.evento{n}";
             var so = new SerializedObject(ev);
-            so.FindProperty("acao").stringValue = tipo == EventoFerrovia.Tipo.ArvoreCaida ? "TIRAR A ÁRVORE" : tipo == EventoFerrovia.Tipo.Pedras ? "TIRAR AS PEDRAS" : "ESPANTAR OS BICHOS";
+            so.FindProperty("acao").stringValue = tipo == EventoFerrovia.Tipo.ArvoreCaida ? "TIRAR A ÁRVORE" : tipo == EventoFerrovia.Tipo.Pedras ? "TIRAR AS PEDRAS" : tipo == EventoFerrovia.Tipo.Lobos ? "LOBOS NA LINHA" : "ESPANTAR OS BICHOS";
             so.ApplyModifiedPropertiesWithoutUndo();
 
             var rnd = new Random(n * 13);
+            ev.animais = tipo == EventoFerrovia.Tipo.Lobos ? 3 + rnd.Next(2) : 3 + rnd.Next(3);
             if (tipo == EventoFerrovia.Tipo.ArvoreCaida)
             {
                 GameObject a = arvore != null ? Object.Instantiate(arvore, go.transform) : null;
@@ -628,17 +640,40 @@ public static class SistemasBuilder
             else if (tipo == EventoFerrovia.Tipo.Pedras)
             {
                 var partes = new List<Transform>();
-                for (int i = 0; i < 6; i++)
+                int qtd = 5 + rnd.Next(3);
+                for (int i = 0; i < qtd; i++)
                 {
-                    var pedra = GameObject.CreatePrimitive(i % 2 == 0 ? PrimitiveType.Sphere : PrimitiveType.Cube);
-                    Object.DestroyImmediate(pedra.GetComponent<Collider>());
+                    float s = 0.6f + (float)rnd.NextDouble() * 0.7f;
+                    GameObject pedra;
+                    if (rochas.Length > 0)
+                    {
+                        // pedra de verdade (VNB), com o tamanho sorteado no maior lado
+                        pedra = (GameObject)PrefabUtility.InstantiatePrefab(rochas[rnd.Next(rochas.Length)], go.transform);
+                        PrefabUtility.UnpackPrefabInstance(pedra, PrefabUnpackMode.Completely, InteractionMode.AutomatedAction);
+                        foreach (var c in pedra.GetComponentsInChildren<Collider>(true)) Object.DestroyImmediate(c);
+                        pedra.transform.localRotation = Quaternion.Euler(rnd.Next(-20, 20), rnd.Next(360), rnd.Next(-20, 20));
+                        var rb = pedra.GetComponentsInChildren<Renderer>(true);
+                        var bb = rb[0].bounds; foreach (var r in rb) bb.Encapsulate(r.bounds);
+                        float maior = Mathf.Max(bb.size.x, Mathf.Max(bb.size.y, bb.size.z));
+                        if (maior > 0.001f) pedra.transform.localScale *= s / maior;
+                        pedra.transform.localPosition = new Vector3(((float)rnd.NextDouble() - 0.5f) * 4.5f, 0f, ((float)rnd.NextDouble() - 0.5f) * 2.4f);
+                        Physics.SyncTransforms();
+                        rb = pedra.GetComponentsInChildren<Renderer>(true);
+                        bb = rb[0].bounds; foreach (var r in rb) bb.Encapsulate(r.bounds);
+                        float chao = ter != null ? ter.SampleHeight(pedra.transform.position) + ter.transform.position.y : pos.y;
+                        pedra.transform.position += Vector3.up * (chao - bb.min.y - s * 0.1f); // um pouco enterrada
+                    }
+                    else
+                    {
+                        pedra = GameObject.CreatePrimitive(i % 2 == 0 ? PrimitiveType.Sphere : PrimitiveType.Cube);
+                        Object.DestroyImmediate(pedra.GetComponent<Collider>());
+                        pedra.transform.SetParent(go.transform, false);
+                        pedra.transform.localScale = new Vector3(s * 1.2f, s * 0.8f, s);
+                        pedra.transform.localPosition = new Vector3(((float)rnd.NextDouble() - 0.5f) * 4.5f, s * 0.3f, ((float)rnd.NextDouble() - 0.5f) * 2.2f);
+                        pedra.transform.localRotation = Quaternion.Euler(rnd.Next(360), rnd.Next(360), rnd.Next(360));
+                        pedra.GetComponent<Renderer>().sharedMaterial = matPedra;
+                    }
                     pedra.name = "Pedra " + (i + 1);
-                    pedra.transform.SetParent(go.transform, false);
-                    float s = 0.7f + (float)rnd.NextDouble() * 0.7f;
-                    pedra.transform.localScale = new Vector3(s * 1.2f, s * 0.8f, s);
-                    pedra.transform.localPosition = new Vector3(((float)rnd.NextDouble() - 0.5f) * 4.5f, s * 0.3f, ((float)rnd.NextDouble() - 0.5f) * 2.2f);
-                    pedra.transform.localRotation = Quaternion.Euler(rnd.Next(360), rnd.Next(360), rnd.Next(360));
-                    pedra.GetComponent<Renderer>().sharedMaterial = matPedra;
                     partes.Add(pedra.transform);
                 }
                 ev.partes = partes.ToArray();
@@ -657,6 +692,66 @@ public static class SistemasBuilder
             zonas.Add(zb);
             log.AppendLine($"evento {n}: {tipo} em t={t:0.00} {pos:F0}");
         }
+    }
+
+    /// <summary>Material da poeira e das lascas dos eventos, em Resources (entra no build).</summary>
+    private static void PoeiraNosResources()
+    {
+        const string pasta = "Assets/Resources/Particulas";
+        if (!AssetDatabase.IsValidFolder(pasta)) AssetDatabase.CreateFolder("Assets/Resources", "Particulas");
+        string caminhoTex = pasta + "/Bolinha.asset";
+        var tex = AssetDatabase.LoadAssetAtPath<Texture2D>(caminhoTex);
+        if (tex == null)
+        {
+            tex = new Texture2D(32, 32, TextureFormat.RGBA32, false) { name = "Bolinha", wrapMode = TextureWrapMode.Clamp };
+            for (int y = 0; y < 32; y++)
+                for (int x = 0; x < 32; x++)
+                {
+                    float dx = (x - 15.5f) / 15.5f, dy = (y - 15.5f) / 15.5f;
+                    float a = Mathf.Clamp01(1f - Mathf.Sqrt(dx * dx + dy * dy));
+                    tex.SetPixel(x, y, new Color(1f, 1f, 1f, a * a));
+                }
+            tex.Apply();
+            AssetDatabase.CreateAsset(tex, caminhoTex);
+        }
+        string caminho = pasta + "/Poeira.mat";
+        var m = AssetDatabase.LoadAssetAtPath<Material>(caminho);
+        if (m == null) { m = new Material(Shader.Find("Universal Render Pipeline/Particles/Unlit")); AssetDatabase.CreateAsset(m, caminho); }
+        m.SetTexture("_BaseMap", tex);
+        m.SetColor("_BaseColor", Color.white);
+        m.SetFloat("_Surface", 1f);
+        m.SetFloat("_Blend", 0f);
+        m.SetOverrideTag("RenderType", "Transparent");
+        m.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.SrcAlpha);
+        m.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+        m.SetInt("_ZWrite", 0);
+        m.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+        m.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
+        EditorUtility.SetDirty(m);
+    }
+
+    /// <summary>Refaz só os eventos dos trilhos na CenaPrincipal (sem mexer no resto). Comando "eventos".</summary>
+    public static void SoEventos(StringBuilder output)
+    {
+        log = output;
+        var cena = EditorSceneManager.OpenScene("Assets/Scenes/CenaPrincipal.unity", OpenSceneMode.Single);
+        var trem = Object.FindFirstObjectByType<TrainInteraction>();
+        var anim = trem != null ? trem.GetComponent<SplineAnimate>() : null;
+        var trilho = anim != null ? anim.Container : Object.FindFirstObjectByType<SplineContainer>();
+        if (trilho == null) throw new System.Exception("sem trilho");
+        var zonas = new List<Collider>();
+        Eventos(trilho, zonas);
+        var veg = Object.FindFirstObjectByType<ProceduralVegetationSpawner>();
+        if (veg != null)
+        {
+            var l = (veg.exclusionZones ?? new Collider[0]).Where(z => z != null).ToList();
+            l.AddRange(zonas);
+            veg.exclusionZones = l.Distinct().ToArray();
+            EditorUtility.SetDirty(veg);
+        }
+        EditorSceneManager.MarkSceneDirty(cena);
+        EditorSceneManager.SaveScene(cena);
+        log.AppendLine("cena salva");
     }
 
     private static GameObject AcharArvore(ProceduralVegetationSpawner veg)
@@ -1023,17 +1118,17 @@ public static class SistemasBuilder
         var sod = new SerializedObject(jd);
         sod.FindProperty("acao").stringValue = "LER";
         sod.FindProperty("nomeJornal").stringValue = "Diário do rádio";
-        sod.FindProperty("data").stringValue = "Base -132 432 -22 - últimas páginas";
+        sod.FindProperty("data").stringValue = "Base -132 432 -22 — últimas páginas";
         sod.FindProperty("manchete").stringValue = "Se alguém vier pelo trilho...";
         sod.FindProperty("corpo").stringValue =
-            "Dia 41 - Chegaram mais três pelo trilho. Tem comida para duas semanas. O rádio continua chamando.\n\n" +
-            "Dia 58 - Racionamento. Meia lata por pessoa. Brigaram por causa de um saco de arroz.\n\n" +
-            "Dia 63 - Os caixotes estão vazios. Quem tinha arma levou o resto e foi embora pela estrada.\n\n" +
-            "Dia 66 - Os que ficaram não falam mais comigo. Ficam olhando para o trilho, esperando.\n\n" +
-            "Dia 70 - Disseram que quem vem de trem traz carvão, comida, remédio. Mandaram eu deixar a mensagem tocando.\n\n" +
-            "A bateria está no fim. Quando o rádio parar, é porque eles viram o trem chegando. Me perdoe, quem estiver lendo.";
+            "Dia 41 — Chegaram mais três pelo trilho. Tem comida para duas semanas. O rádio continua chamando.\n\n" +
+            "Dia 58 — Racionamento. Meia lata por pessoa. Brigaram por causa de um saco de arroz.\n\n" +
+            "Dia 63 — Os caixotes estão vazios. Quem tinha arma levou o resto e foi embora pela estrada.\n\n" +
+            "Dia 66 — Os últimos foram embora hoje cedo. Ninguém quis esperar mais um trem.\n\n" +
+            "Dia 70 — Fiquei sozinho. Vou atrás deles. Deixei a mensagem gravada tocando, caso alguém ainda venha pelo trilho.\n\n" +
+            "A bateria não vai durar. Se você está lendo isto, chegou tarde. Me perdoe.";
         sod.FindProperty("flag").stringValue = "final.diario";
-        sod.FindProperty("falaDepois").stringValue = "Uma isca. A voz no rádio era uma isca.";
+        sod.FindProperty("falaDepois").stringValue = "Foram todos embora. A voz no rádio chamava para um lugar vazio.";
         sod.ApplyModifiedPropertiesWithoutUndo();
 
         // o portão (entrar = fim do jogo)
@@ -1045,14 +1140,6 @@ public static class SistemasBuilder
         bc.isTrigger = true; bc.size = new Vector3(4f, 2.4f, 1.5f);
         var cb = portao.AddComponent<ChegadaBase>();
         cb.fonte = fonte;
-        // as pessoas que cercam o Cândido no final: personagens da pasta CalebeAssets3D/Characters_psx
-        const string pastaPsx = "Assets/CalebeAssets3D/Characters_psx/Characters_psx/Models/";
-        cb.modelosPessoas = new[]
-        {
-            "Male/Character_02", "Female/Character_Female_03", "Male/Character_05", "Killers/Character_Killer_02",
-            "Female/Character_Female_07", "Male/Character_08", "Female/Character_Female_12", "Male/Character_11",
-        }.Select(n => AssetDatabase.LoadAssetAtPath<GameObject>(pastaPsx + n + ".fbx")).Where(g => g != null).ToArray();
-        log.AppendLine($"pessoas do final: {cb.modelosPessoas.Length} personagens PSX");
 
         var zona = new GameObject("Zona sem Arvores");
         zona.transform.SetParent(raiz, false);
