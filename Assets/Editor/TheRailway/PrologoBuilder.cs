@@ -17,7 +17,7 @@ using Random = System.Random;
 /// Constrói a cena "Prologo": a ferrovia abandonada onde o Cândido acorda,
 /// com jornais, rádio e o puzzle do trem (água, carvão, fogo e alavanca).
 /// </summary>
-public static class PrologoBuilder
+public static partial class PrologoBuilder
 {
     public const string ScenePath = "Assets/Scenes/Prologo.unity";
     private const string GameScenePath = "Assets/Scenes/CenaPrincipal.unity";
@@ -38,6 +38,13 @@ public static class PrologoBuilder
     private const float PlatH = 0.9f, PlatFrom = -32f, PlatTo = 30f, PlatGap = 1.6f, PlatW = 4.6f;
     private static float PlatBack => -(PlatGap + PlatW);
     private const float TrackTop = 0.39f;
+    // posição da fornalha e do regulador em relação à cabine (o rádio fica em -0,6, entre os dois)
+    private const float FornalhaX = -1.7f, ReguladorX = 0.3f;
+    private const string VasoVnb = "Assets/CalebeAssets3D/VNB - Home Set/Prefabs/Bathroom/Toilet.prefab";
+    private const string PiaVnb = "Assets/CalebeAssets3D/VNB - Home Set/Prefabs/Bathroom/Sink.prefab";
+    private const string PapelVnb = "Assets/CalebeAssets3D/VNB - Home Set/Prefabs/Bathroom/Toilet Paper.prefab";
+    private const string EspelhoVnb = "Assets/CalebeAssets3D/VNB - Home Set/Prefabs/Bathroom/Mirror.prefab";
+    internal static float GiroVaso = 0f, GiroPia = 0f;
 
     private static Random rng;
     private static StringBuilder log;
@@ -344,10 +351,12 @@ public static class PrologoBuilder
         float side = lb.min.z - 0.05f;
         float y = lb.min.y + lb.size.y * 0.42f;
 
-        var exam = Point("Examinar Locomotiva", trainRoot, new Vector3(lb.min.x + lb.size.x * 0.35f, y, side), new Vector3(lb.size.x * 0.45f, lb.size.y * 0.6f, 0.4f));
+        // fornalha e regulador bem separados (antes ficavam a 1,2 m e um atrapalhava o outro)
+        float examIni = lb.min.x + lb.size.x * 0.125f, examFim = cabX + FornalhaX - 0.55f;
+        var exam = Point("Examinar Locomotiva", trainRoot, new Vector3((examIni + examFim) / 2f, y, side), new Vector3(examFim - examIni, lb.size.y * 0.6f, 0.4f));
         exam.AddComponent<ExaminarLocomotiva>();
 
-        var fornGo = Point("Fornalha", trainRoot, new Vector3(cabX - 1.2f, lb.min.y + 1.4f, side), new Vector3(0.9f, 0.9f, 0.5f));
+        var fornGo = Point("Fornalha", trainRoot, new Vector3(cabX + FornalhaX, lb.min.y + 1.4f, side), new Vector3(0.9f, 0.9f, 0.5f));
         fornalha = fornGo.AddComponent<Fornalha>();
         var doorMat = Mat("Ferro Fornalha", new Color(0.12f, 0.11f, 0.1f), 0.4f, 0.7f);
         Box("Porta da Fornalha", fornGo.transform, fornGo.transform.position + new Vector3(0f, 0f, -0.06f), new Vector3(0.7f, 0.6f, 0.06f), doorMat, collider: false);
@@ -371,15 +380,20 @@ public static class PrologoBuilder
         SetO(fornalha, "somFogo", fogoSom);
         SetO(fornalha, "somCarvao", AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/AllSounds/SomDePassosNaGrama.mp3"));
 
-        var regGo = Point("Regulador", trainRoot, new Vector3(cabX, lb.min.y + 2.0f, side), new Vector3(0.6f, 0.8f, 0.5f));
+        var regGo = Point("Regulador", trainRoot, new Vector3(cabX + ReguladorX, lb.min.y + 2.0f, side), new Vector3(0.6f, 0.8f, 0.5f));
         var reg = regGo.AddComponent<Regulador>();
         Box("Suporte do Regulador", regGo.transform, regGo.transform.position + new Vector3(0f, -0.2f, 0f), new Vector3(0.18f, 0.18f, 0.18f), doorMat, collider: false);
         var lever = Box("Alavanca Encaixada", regGo.transform, regGo.transform.position + new Vector3(0f, 0.1f, 0f), new Vector3(0.06f, 0.55f, 0.06f), Mat("Latão", new Color(0.65f, 0.5f, 0.25f), 0.6f, 0.9f), collider: false);
         SetO(reg, "alavancaVisual", lever);
 
         var radioGo = Point("Radio", trainRoot, new Vector3(cabX - 0.6f, lb.min.y + 2.6f, side), new Vector3(0.5f, 0.35f, 0.35f)); // acima, entre a fornalha e o regulador
-        Box("Radio Caixa", radioGo.transform, radioGo.transform.position, new Vector3(0.45f, 0.28f, 0.25f), Mat("Radio Baquelite", new Color(0.25f, 0.16f, 0.1f), 0.5f), collider: false);
-        Box("Radio Painel", radioGo.transform, radioGo.transform.position + new Vector3(0f, 0.02f, -0.13f), new Vector3(0.3f, 0.12f, 0.02f), Emissive("Radio Luz", new Color(1f, 0.6f, 0.2f), 1.5f), collider: false);
+        var modeloRadio = AssetDatabase.LoadAssetAtPath<GameObject>(RadioPrologo.Modelo);
+        if (modeloRadio != null) RadioPrologo.Encaixar(radioGo.transform, modeloRadio, 180f); // modelo da pasta CalebeAssets3D, frente para a plataforma
+        else
+        {
+            Box("Radio Caixa", radioGo.transform, radioGo.transform.position, new Vector3(0.45f, 0.28f, 0.25f), Mat("Radio Baquelite", new Color(0.25f, 0.16f, 0.1f), 0.5f), collider: false);
+            Box("Radio Painel", radioGo.transform, radioGo.transform.position + new Vector3(0f, 0.02f, -0.13f), new Vector3(0.3f, 0.12f, 0.02f), Emissive("Radio Luz", new Color(1f, 0.6f, 0.2f), 1.5f), collider: false);
+        }
         radioGo.AddComponent<RadioDoTrem>();
 
         log.AppendLine($"trem: locomotiva x {lb.min.x:0.0}..{lb.max.x:0.0}; cabine em x={cabX:0.0}");
@@ -578,10 +592,38 @@ public static class PrologoBuilder
         var s = Group("Banheiro");
         var o = new Vector3(-26f, 0f, -11f);
         var wood = Mat("Tabuas", new Color(0.27f, 0.2f, 0.14f), 0.06f);
-        Room(s, o, new Vector3(1.6f, 2.5f, 1.6f), wood, openFront: false, door: true);
-        var g = Point("Usar Banheiro", s, o + new Vector3(0f, 1.1f, 0.85f), new Vector3(0.9f, 2f, 0.2f));
+        // grande o bastante para entrar: a verga da porta fica em 2,1 m (o jogador tem 2 m)
+        var tam = new Vector3(2.4f, 2.9f, 2.4f);
+        Room(s, o, tam, wood, openFront: false, door: true);
+
+        // vaso no fundo, à esquerda; quem usa o banheiro é o vaso
+        var vaso = EstruturasBuilder.CriarDoVnb(VasoVnb, "Vaso Sanitario", s);
+        Vector3 pVaso = o + new Vector3(-0.6f, 0f, -tam.z / 2f + 0.45f);
+        if (vaso != null) { vaso.transform.position = pVaso; vaso.transform.rotation = Quaternion.Euler(0f, GiroVaso, 0f); Static(vaso); }
+        var g = Point("Usar Banheiro", s, pVaso + new Vector3(0f, 0.6f, 0.15f), new Vector3(0.8f, 1.2f, 0.9f));
         g.AddComponent<Banheiro>();
-        Box("Porta Velha", s, o + new Vector3(0.62f, 1.05f, 1.2f), new Vector3(0.06f, 2f, 0.85f), wood, collider: false).transform.rotation = Quaternion.Euler(0f, -40f, 0f);
+        var papel = EstruturasBuilder.CriarDoVnb(PapelVnb, "Papel Higienico", s);
+        if (papel != null) { papel.transform.position = o + new Vector3(-tam.x / 2f + 0.12f, 0.75f, -tam.z / 2f + 0.55f); papel.transform.rotation = Quaternion.Euler(0f, GiroVaso + 90f, 0f); Object.DestroyImmediate(papel.GetComponent<Collider>()); }
+
+        // pia no fundo, à direita: dá para lavar o rosto e as mãos (higiene)
+        var pia = EstruturasBuilder.CriarDoVnb(PiaVnb, "Pia", s);
+        if (pia != null)
+        {
+            pia.transform.position = o + new Vector3(0.65f, 0f, -tam.z / 2f + 0.35f);
+            pia.transform.rotation = Quaternion.Euler(0f, GiroPia, 0f);
+            pia.AddComponent<Lavatorio>();
+            Static(pia);
+            var espelho = EstruturasBuilder.CriarDoVnb(EspelhoVnb, "Espelho", s);
+            if (espelho != null) { espelho.transform.position = o + new Vector3(0.65f, 1.35f, -tam.z / 2f + 0.08f); espelho.transform.rotation = Quaternion.Euler(0f, GiroPia, 0f); Object.DestroyImmediate(espelho.GetComponent<Collider>()); }
+        }
+        var luz = new GameObject("Lampada do Banheiro").AddComponent<Light>();
+        luz.transform.SetParent(s, false);
+        luz.transform.position = o + new Vector3(0f, tam.y - 0.3f, 0f);
+        luz.type = LightType.Point; luz.intensity = 3f; luz.range = 4.5f; luz.color = new Color(1f, 0.85f, 0.6f);
+
+        // porta velha aberta para fora, presa na dobradiça da direita
+        var porta = Box("Porta Velha", s, o + new Vector3(0.575f + 0.27f, 1.05f, tam.z / 2f + 0.33f), new Vector3(0.06f, 2f, 0.85f), wood, collider: false);
+        porta.transform.rotation = Quaternion.Euler(0f, 40f, 0f);
     }
 
     private static void BenchAndPapers()
@@ -760,7 +802,7 @@ public static class PrologoBuilder
             // "flutuar" ao sair de degraus. Aqui ele só conta como chão até 8 cm abaixo.
             var fpc = player.GetComponent<StarterAssets.FirstPersonController>();
             if (fpc != null) { SetF(fpc, "GroundedRadius", 0.3f); SetF(fpc, "GroundedOffset", -0.22f); }
-            if (player.GetComponent<AderirAoChao>() == null) player.AddComponent<AderirAoChao>();
+            if (player.GetComponent<AderirAoChao>() == null) player.AddComponent<AderirAoChao>(); if (player.GetComponent<SubirBeirada>() == null) player.AddComponent<SubirBeirada>(); // sem pulo: sobe na plataforma andando contra a beirada
         }
         else log.AppendLine("AVISO: jogador não encontrado na CenaPrincipal");
 
@@ -937,6 +979,57 @@ public static class PrologoBuilder
             Object.DestroyImmediate(rt);
             Object.DestroyImmediate(camGo);
         }
+    }
+
+    /// <summary>
+    /// Ajusta o layout do Prologo já montado (sem reconstruir a cena): banheiro em que dá para entrar, com vaso
+    /// e pia; fornalha e regulador separados; jogador sobe na plataforma andando contra a beirada. Salva a cena.
+    /// </summary>
+    public static void AjustarLayout(StringBuilder output)
+    {
+        log = output;
+        rng = new Random(2021);
+        mats.Clear();
+        var cena = EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
+        var ferrovia = GameObject.Find("Ferrovia Abandonada");
+        if (ferrovia == null) { log.AppendLine("não achou a raiz \"Ferrovia Abandonada\""); return; }
+        root = ferrovia.transform;
+
+        var velho = root.Find("Banheiro");
+        if (velho != null) Object.DestroyImmediate(velho.gameObject);
+        Outhouse();
+        var vaso = root.Find("Banheiro/Vaso Sanitario");
+        var pia = root.Find("Banheiro/Pia");
+        log.AppendLine($"banheiro refeito (vaso {vaso != null}, pia {pia != null})");
+
+        var radio = Object.FindFirstObjectByType<RadioDoTrem>(FindObjectsInactive.Include);
+        var forn = Object.FindFirstObjectByType<Fornalha>(FindObjectsInactive.Include);
+        var reg = Object.FindFirstObjectByType<Regulador>(FindObjectsInactive.Include);
+        var exam = Object.FindFirstObjectByType<ExaminarLocomotiva>(FindObjectsInactive.Include);
+        if (radio != null && forn != null && reg != null)
+        {
+            float cabX = radio.transform.position.x + 0.6f;
+            void PorX(Transform t, float x) { var p = t.position; p.x = x; t.position = p; }
+            PorX(forn.transform, cabX + FornalhaX);
+            PorX(reg.transform, cabX + ReguladorX);
+            if (exam != null)
+            {
+                var bc = exam.GetComponent<BoxCollider>();
+                float escala = exam.transform.lossyScale.x;
+                float ini = exam.transform.position.x - bc.size.x * escala / 2f;
+                float fim = cabX + FornalhaX - 0.55f;
+                PorX(exam.transform, (ini + fim) / 2f);
+                var sz = bc.size; sz.x = (fim - ini) / escala; bc.size = sz;
+            }
+            log.AppendLine($"fornalha em x={forn.transform.position.x:0.00}, regulador em x={reg.transform.position.x:0.00} ({reg.transform.position.x - forn.transform.position.x:0.0} m)");
+        }
+
+        var player = GameObject.FindWithTag("Player");
+        if (player != null && player.GetComponent<SubirBeirada>() == null) { player.AddComponent<SubirBeirada>(); log.AppendLine("jogador: SubirBeirada"); }
+
+        EditorSceneManager.MarkSceneDirty(cena);
+        EditorSceneManager.SaveScene(cena);
+        log.AppendLine("cena salva");
     }
 
     // ============================================================ Ajudantes
