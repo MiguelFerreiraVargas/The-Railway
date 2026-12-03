@@ -2,13 +2,16 @@ using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.Splines;
 using UnityEngine.UI;
 
 /// <summary>
-/// Mapa da região (tecla M): a imagem de cima do terreno com o trilho e as construções
-/// (feita no editor pelo MapaBuilder) e, por cima, os montes de carvão (laranja = ainda tem,
-/// cinza = vazio, com quantas pedras restam), o trem e o Cândido. O monte com carvão mais
-/// perto pisca. O jogo não pausa com o mapa aberto.
+/// Mapa da região (tecla M), como um mapa de papel anotado a lápis pelo Cândido: a imagem de cima do
+/// terreno (feita no editor pelo MapaBuilder) e, por cima, a grade com as coordenadas, o trilho do
+/// INÍCIO à BASE DO RÁDIO com os marcos de quilômetro e o trecho já percorrido em vermelho, o nome de
+/// cada casa (riscado depois de vasculhada), as flores violeta já vistas, os montes de carvão
+/// (laranja = ainda tem, com quantas pedras), as páginas de Stephenson não lidas, o trem e o Cândido.
+/// Ao lado, a legenda com as contagens e quanto falta de trilho. O jogo não pausa com o mapa aberto.
 /// </summary>
 public class MapaDoMundo : MonoBehaviour
 {
@@ -26,29 +29,43 @@ public class MapaDoMundo : MonoBehaviour
     public static bool Aberto { get; private set; }
     public static MapaDoMundo Instance { get; private set; }
 
+    public const string FlagVisitou = "mapa.visitou.";
+    public const string FlagFlores = "mapa.flores.";
+
     private static readonly Color CorCarvao = new Color(1f, 0.55f, 0.12f);
     private static readonly Color CorVazio = new Color(0.45f, 0.42f, 0.38f);
     private static readonly Color CorTinta = new Color(0.18f, 0.12f, 0.07f);
+    private static readonly Color CorLapis = new Color(0.62f, 0.1f, 0.07f);
     private static readonly Color CorTrem = new Color(0.62f, 0.12f, 0.08f);
     private static readonly Color CorJogador = new Color(0.1f, 0.45f, 0.95f);
+    private static readonly Color CorPagina = new Color(0.97f, 0.94f, 0.82f);
+    private static readonly Color CorVioleta = new Color(0.58f, 0.22f, 0.85f);
+    private static readonly Color CorTexto = new Color(0.93f, 0.86f, 0.7f);
+    private static readonly Color CorTextoFraco = new Color(0.72f, 0.65f, 0.52f);
 
     private CanvasGroup grupo;
-    private RectTransform areaMapa;
-    private RectTransform marcaJogador, marcaTrem, marcaBase;
-    private TMP_Text rodape;
+    private RectTransform areaMapa, camadaTrilho;
+    private RectTransform marcaJogador, marcaTrem, marcaBase, nomeBase;
+    private TMP_Text rodape, contaCarvao, contaPaginas, contaCasas, contaFlores, faltaTrilho;
     private readonly List<(MonteDeCarvao monte, RectTransform rt, Image cor, TMP_Text texto)> marcas = new List<(MonteDeCarvao, RectTransform, Image, TMP_Text)>();
-    // páginas de Stephenson ainda não lidas (papelzinho branco no mapa)
     private readonly List<(Jornal pagina, RectTransform rt)> marcasPaginas = new List<(Jornal, RectTransform)>();
-    private static readonly Color CorPagina = new Color(0.97f, 0.94f, 0.82f);
-    private Sprite circulo, seta;
+    private readonly List<(Estrutura casa, TMP_Text nome)> nomesCasas = new List<(Estrutura, TMP_Text)>();
+    private readonly List<(int i, RectTransform rt)> marcasFlores = new List<(int, RectTransform)>();
+    private readonly List<RectTransform> percorrido = new List<RectTransform>();
+    private readonly List<Vector3> pontosTrilho = new List<Vector3>();
+    private float comprimentoTrilho;
+    private Sprite circulo, seta, anel;
     private Transform trem;
-    private float alvo;
+    private TrainInteraction tremInfo;
+    private float alvo, proximaChecagem;
+    private bool montouTrilho;
 
     private void Awake()
     {
         Instance = this;
         Aberto = false;
         circulo = Circulo();
+        anel = Anel();
         seta = Seta();
         Montar();
     }
@@ -65,6 +82,13 @@ public class MapaDoMundo : MonoBehaviour
         if (bloqueado) alvo = 0f;
         Aberto = alvo > 0.5f;
 
+        // o que o Cândido já viu fica anotado no mapa (casas vasculhadas, flores violeta)
+        if (Time.time >= proximaChecagem)
+        {
+            proximaChecagem = Time.time + 0.5f;
+            Anotar();
+        }
+
         grupo.alpha = Mathf.MoveTowards(grupo.alpha, alvo, Time.unscaledDeltaTime * 6f);
         if (grupo.alpha > 0.001f) Atualizar();
     }
@@ -76,66 +100,236 @@ public class MapaDoMundo : MonoBehaviour
         Aberto = abrir;
     }
 
+    private void Anotar()
+    {
+        var casa = Estrutura.ComJogador;
+        if (casa != null && !GameFlags.Has(FlagVisitou + casa.name)) GameFlags.Set(FlagVisitou + casa.name);
+        var v = VirusVioleta.Instance;
+        var jog = GameObject.FindWithTag("Player");
+        if (v != null && jog != null)
+            for (int i = 0; i < v.Canteiros.Count; i++)
+                if (!GameFlags.Has(FlagFlores + i) && Vector3.Distance(jog.transform.position, v.Canteiros[i]) < 45f) GameFlags.Set(FlagFlores + i);
+    }
+
     // ------------------------------------------------------------ marcas
 
     private void Atualizar()
     {
-        var cam = Camera.main;
-        Vector3 jogador = cam != null ? cam.transform.position : Vector3.zero;
+        var jogGo = GameObject.FindWithTag("Player");
+        Vector3 jogador = jogGo != null ? jogGo.transform.position : Camera.main != null ? Camera.main.transform.position : Vector3.zero;
         var perto = MonteDeCarvao.MaisPerto(jogador, out float dist);
 
-        // montes novos (ou que sumiram) refazem a lista
+        if (!montouTrilho) MontarTrilho();
         if (marcas.Count != MonteDeCarvao.Todos.Count) RefazerMontes();
         int paginas = 0;
         foreach (var j in Jornal.Todos) if (j != null && j.PaginaStephenson) paginas++;
         if (marcasPaginas.Count != paginas) RefazerPaginas();
+        if (nomesCasas.Count == 0) RefazerCasas();
+        var v = VirusVioleta.Instance;
+        if (v != null && marcasFlores.Count != v.Canteiros.Count) RefazerFlores(v);
+
+        // páginas não lidas
         var maisPerto = Jornal.PaginaMaisPerto(jogador, out _);
+        int faltamPaginas = 0;
         foreach (var (pag, rt) in marcasPaginas)
         {
             if (pag == null) continue;
             rt.gameObject.SetActive(!pag.Lido);
+            if (!pag.Lido) faltamPaginas++;
             rt.anchoredPosition = NoMapa(pag.transform.position);
             rt.localScale = Vector3.one * (pag == maisPerto ? 1f + 0.3f * Mathf.Abs(Mathf.Sin(Time.unscaledTime * 4f)) : 1f);
         }
+
+        // montes de carvão
+        int comCarvao = 0;
         foreach (var (monte, rt, cor, texto) in marcas)
         {
             if (monte == null) continue;
             rt.anchoredPosition = NoMapa(monte.transform.position);
             bool tem = monte.TemCarvao;
+            if (tem) comCarvao++;
             cor.color = tem ? CorCarvao : CorVazio;
             int pedras = monte.Pedras;
             texto.text = pedras < 0 ? "" : pedras.ToString();
-            float escala = monte == perto ? 1f + 0.25f * Mathf.Abs(Mathf.Sin(Time.unscaledTime * 4f)) : 1f;
-            rt.localScale = Vector3.one * escala;
+            rt.localScale = Vector3.one * (monte == perto ? 1f + 0.25f * Mathf.Abs(Mathf.Sin(Time.unscaledTime * 4f)) : 1f);
         }
 
+        // casas: riscadas depois de vasculhadas
+        int vasculhadas = 0;
+        foreach (var (casa, nome) in nomesCasas)
+        {
+            if (casa == null) continue;
+            bool foi = GameFlags.Has(FlagVisitou + casa.name);
+            if (foi) vasculhadas++;
+            string n = NomeBonito(casa.name);
+            nome.text = foi ? $"<s>{n}</s>" : n;
+            nome.color = foi ? new Color(CorTinta.r, CorTinta.g, CorTinta.b, 0.55f) : CorTinta;
+        }
+
+        // flores violeta já vistas
+        int flores = 0;
+        foreach (var (i, rt) in marcasFlores)
+        {
+            bool viu = GameFlags.Has(FlagFlores + i);
+            rt.gameObject.SetActive(viu);
+            if (viu) flores++;
+        }
+
+        // trem, trecho percorrido e quanto falta
         if (trem == null)
         {
-            var t = FindFirstObjectByType<TrainInteraction>();
-            if (t != null) trem = t.transform;
+            tremInfo = FindFirstObjectByType<TrainInteraction>();
+            if (tremInfo != null) trem = tremInfo.transform;
         }
+        float tTrem = tremInfo != null ? tremInfo.PosicaoNoTrilho : 0f;
         if (trem != null)
         {
             marcaTrem.anchoredPosition = NoMapa(trem.position);
             marcaTrem.localEulerAngles = new Vector3(0f, 0f, -Rumo(trem.forward));
         }
+        int feitos = Mathf.RoundToInt(tTrem * percorrido.Count);
+        for (int i = 0; i < percorrido.Count; i++) percorrido[i].gameObject.SetActive(i < feitos);
+
         var baseFinal = ChegadaBase.Instance;
         marcaBase.gameObject.SetActive(baseFinal != null);
-        if (baseFinal != null) marcaBase.anchoredPosition = NoMapa(baseFinal.transform.position);
-        if (cam != null)
+        nomeBase.gameObject.SetActive(baseFinal != null);
+        if (baseFinal != null)
+        {
+            marcaBase.anchoredPosition = NoMapa(baseFinal.transform.position);
+            nomeBase.anchoredPosition = marcaBase.anchoredPosition + new Vector2(16f, 18f);
+        }
+        if (jogGo != null)
         {
             marcaJogador.anchoredPosition = NoMapa(jogador);
-            marcaJogador.localEulerAngles = new Vector3(0f, 0f, -Rumo(cam.transform.forward));
+            var cam = Camera.main;
+            Vector3 frente = jogGo.transform.forward;
+            if (frente.sqrMagnitude < 0.01f && cam != null) frente = cam.transform.forward;
+            marcaJogador.localEulerAngles = new Vector3(0f, 0f, -Rumo(frente));
         }
 
-        int comCarvao = 0;
-        foreach (var m in MonteDeCarvao.Todos) if (m != null && m.TemCarvao) comCarvao++;
+        // legenda e rodapé
+        contaCarvao.text = $"carvão  <color=#{ColorUtility.ToHtmlStringRGB(CorTextoFraco)}>{comCarvao} montes</color>";
+        contaPaginas.text = faltamPaginas > 0 ? $"páginas de Stephenson  <color=#{ColorUtility.ToHtmlStringRGB(CorTextoFraco)}>faltam {faltamPaginas}</color>" : "páginas de Stephenson  <color=#9fd07a>todas lidas</color>";
+        contaCasas.text = $"casas  <color=#{ColorUtility.ToHtmlStringRGB(CorTextoFraco)}>{vasculhadas}/{nomesCasas.Count} vasculhadas</color>";
+        contaFlores.text = $"flores violeta  <color=#{ColorUtility.ToHtmlStringRGB(CorTextoFraco)}>{(flores == 0 ? "nenhuma vista" : flores == 1 ? "1 vista" : flores + " vistas")}</color>";
+        if (comprimentoTrilho > 0f)
+        {
+            float falta = (1f - tTrem) * comprimentoTrilho;
+            faltaTrilho.text = falta < 30f ? "o trem chegou ao fim da linha" : $"faltam <b>{(falta / 1000f).ToString("0.0")} km</b> de trilho até a base";
+        }
+        else faltaTrilho.text = "";
         rodape.text = perto != null
-            ? $"{comCarvao} montes com carvão   ·   o mais perto está a {Mathf.RoundToInt(dist / 10f) * 10} m"
+            ? $"carvão mais perto: {Mathf.RoundToInt(dist / 10f) * 10} m (piscando)"
             : "não sobrou carvão nos montes conhecidos";
-        int faltam = 0;
-        foreach (var j in Jornal.Todos) if (j != null && j.PaginaStephenson && !j.Lido) faltam++;
-        if (faltam > 0) rodape.text += $"   ·   {faltam} {(faltam == 1 ? "página" : "páginas")} de Stephenson para ler (folhas brancas)";
+        if (maisPerto != null) rodape.text += "     ·     página mais perto piscando";
+    }
+
+    private static string NomeBonito(string n)
+    {
+        n = n.Replace("Vagao", "Vagão").Replace("Estacao", "Estação").Replace("Agua", "Água");
+        return n;
+    }
+
+    // ------------------------------------------------------------ montagem das marcas
+
+    private void MontarTrilho()
+    {
+        montouTrilho = true;
+        var tremDaLinha = tremInfo != null ? tremInfo : FindFirstObjectByType<TrainInteraction>();
+        SplineContainer spline = tremDaLinha != null && tremDaLinha.splineAnimate != null ? tremDaLinha.splineAnimate.Container : null;
+        if (spline == null) spline = FindFirstObjectByType<SplineContainer>();
+        if (spline == null) return;
+        comprimentoTrilho = spline.CalculateLength();
+        const int n = 220;
+        pontosTrilho.Clear();
+        for (int i = 0; i <= n; i++) pontosTrilho.Add(spline.EvaluatePosition(i / (float)n));
+
+        // trecho já percorrido: traço vermelho de lápis por cima do trilho
+        for (int i = 0; i < n; i++)
+        {
+            Vector2 a = NoMapa(pontosTrilho[i]), b = NoMapa(pontosTrilho[i + 1]);
+            var seg = NovoRect("Percorrido", camadaTrilho, new Vector2(Vector2.Distance(a, b) + 2f, 5f));
+            seg.anchoredPosition = (a + b) * 0.5f;
+            seg.localEulerAngles = new Vector3(0f, 0f, Mathf.Atan2(b.y - a.y, b.x - a.x) * Mathf.Rad2Deg);
+            seg.gameObject.AddComponent<Image>().color = new Color(CorLapis.r, CorLapis.g, CorLapis.b, 0.85f);
+            seg.gameObject.SetActive(false);
+            percorrido.Add(seg);
+        }
+
+        // marcos de quilômetro ao longo da linha
+        float km = 1000f;
+        for (float m = km; m < comprimentoTrilho - 150f; m += km)
+        {
+            var p = spline.EvaluatePosition(m / comprimentoTrilho);
+            var tan = (Vector3)spline.EvaluateTangent(m / comprimentoTrilho);
+            Vector2 pos = NoMapa(p);
+            Vector2 dir = new Vector2(tan.x, tan.z).normalized;
+            Vector2 lado = new Vector2(-dir.y, dir.x);
+            var traco = NovoRect("Marco", camadaTrilho, new Vector2(16f, 3f));
+            traco.anchoredPosition = pos;
+            traco.localEulerAngles = new Vector3(0f, 0f, Mathf.Atan2(lado.y, lado.x) * Mathf.Rad2Deg);
+            traco.gameObject.AddComponent<Image>().color = CorTinta;
+            var t = NovoTexto("km", camadaTrilho, $"km {Mathf.RoundToInt(m / 1000f)}", 15f, TextAlignmentOptions.Center, CorTinta);
+            t.rectTransform.sizeDelta = new Vector2(60f, 18f);
+            t.rectTransform.anchoredPosition = pos + lado * 20f;
+            t.fontStyle = FontStyles.Bold;
+        }
+
+        // começo da linha
+        Vector2 ini = NoMapa(pontosTrilho[0]);
+        var bolinha = NovoRect("Inicio", camadaTrilho, new Vector2(16f, 16f));
+        bolinha.anchoredPosition = ini;
+        var ib = bolinha.gameObject.AddComponent<Image>(); ib.sprite = anel; ib.color = CorTinta;
+        var ti = NovoTexto("Inicio", camadaTrilho, "INÍCIO", 16f, TextAlignmentOptions.Center, CorTinta);
+        ti.rectTransform.sizeDelta = new Vector2(80f, 20f);
+        ti.rectTransform.anchoredPosition = ini + new Vector2(0f, -18f);
+        ti.fontStyle = FontStyles.Bold;
+    }
+
+    private void RefazerCasas()
+    {
+        foreach (var e in FindObjectsByType<Estrutura>(FindObjectsSortMode.None))
+        {
+            if (e == null || e.GetComponentInParent<TrainInteraction>() != null) continue;
+            Vector2 p = NoMapa(e.transform.position);
+            // perto da borda direita o nome vai para a esquerda da casa
+            bool esquerda = p.x > tamanho * 0.5f - 150f;
+            var t = NovoTexto("Casa", areaMapa, NomeBonito(e.name), 17f, esquerda ? TextAlignmentOptions.Right : TextAlignmentOptions.Left, CorTinta);
+            t.rectTransform.sizeDelta = new Vector2(160f, 20f);
+            t.rectTransform.pivot = new Vector2(esquerda ? 1f : 0f, 0.5f);
+            t.rectTransform.anchoredPosition = p + new Vector2(esquerda ? -12f : 12f, -14f);
+            t.fontStyle = FontStyles.Bold;
+            // casa: quadradinho de tinta no lugar
+            var q = NovoRect("Lugar", areaMapa, new Vector2(9f, 9f));
+            q.anchoredPosition = p;
+            q.gameObject.AddComponent<Image>().color = CorTinta;
+            nomesCasas.Add((e, t));
+        }
+        PorCima();
+    }
+
+    private void RefazerFlores(VirusVioleta v)
+    {
+        foreach (var m in marcasFlores) if (m.rt != null) Destroy(m.rt.gameObject);
+        marcasFlores.Clear();
+        float px = tamanho / Mathf.Max(1f, mundoTamanho.x);
+        for (int i = 0; i < v.Canteiros.Count; i++)
+        {
+            // área de perigo (o raio do aviso) e uma florzinha no meio
+            float r = Mathf.Max(16f, v.raioAviso * px * 2f);
+            var rt = NovoRect("Flores", areaMapa, new Vector2(r, r));
+            rt.anchoredPosition = NoMapa(v.Canteiros[i]);
+            var zona = rt.gameObject.AddComponent<Image>(); zona.sprite = circulo; zona.color = new Color(CorVioleta.r, CorVioleta.g, CorVioleta.b, 0.35f);
+            var miolo = NovoRect("Flor", rt, new Vector2(9f, 9f));
+            var im = miolo.gameObject.AddComponent<Image>(); im.sprite = circulo; im.color = CorVioleta;
+            var t = NovoTexto("Nome", rt, "flores!", 13f, TextAlignmentOptions.Center, new Color(0.42f, 0.1f, 0.62f));
+            t.rectTransform.sizeDelta = new Vector2(70f, 16f);
+            t.rectTransform.anchoredPosition = new Vector2(0f, r * 0.5f + 8f);
+            t.fontStyle = FontStyles.Bold;
+            rt.gameObject.SetActive(false);
+            marcasFlores.Add((i, rt));
+        }
+        PorCima();
     }
 
     private void RefazerPaginas()
@@ -145,16 +339,21 @@ public class MapaDoMundo : MonoBehaviour
         foreach (var j in Jornal.Todos)
         {
             if (j == null || !j.PaginaStephenson) continue;
-            // folhinha: retângulo claro com borda escura, um pouco girado
-            var rt = NovoRect("Pagina", areaMapa, new Vector2(18f, 22f));
-            rt.gameObject.AddComponent<Image>().color = CorTinta;
-            rt.localEulerAngles = new Vector3(0f, 0f, 12f);
-            var dentro = NovoRect("Papel", rt, new Vector2(13f, 17f));
-            dentro.gameObject.AddComponent<Image>().color = CorPagina;
+            var rt = Folhinha("Pagina", areaMapa);
             marcasPaginas.Add((j, rt));
         }
-        marcaTrem.SetAsLastSibling();
-        marcaJogador.SetAsLastSibling();
+        PorCima();
+    }
+
+    private RectTransform Folhinha(string nome, Transform pai)
+    {
+        // folhinha: retângulo claro com borda escura, um pouco girado
+        var rt = NovoRect(nome, pai, new Vector2(16f, 20f));
+        rt.gameObject.AddComponent<Image>().color = CorTinta;
+        rt.localEulerAngles = new Vector3(0f, 0f, 12f);
+        var dentro = NovoRect("Papel", rt, new Vector2(11f, 15f));
+        dentro.gameObject.AddComponent<Image>().color = CorPagina;
+        return rt;
     }
 
     private void RefazerMontes()
@@ -164,20 +363,33 @@ public class MapaDoMundo : MonoBehaviour
         foreach (var monte in MonteDeCarvao.Todos)
         {
             if (monte == null) continue;
-            // contorno escuro + bolinha colorida + quantas pedras restam
-            var rt = NovoRect("Monte", areaMapa, new Vector2(26f, 26f));
-            var borda = rt.gameObject.AddComponent<Image>();
-            borda.sprite = circulo; borda.color = CorTinta;
-            var dentro = NovoRect("Cor", rt, new Vector2(18f, 18f));
-            var cor = dentro.gameObject.AddComponent<Image>();
-            cor.sprite = circulo;
-            var texto = NovoTexto("Pedras", rt, "", 20f, TextAlignmentOptions.Center, CorTinta);
-            texto.rectTransform.sizeDelta = new Vector2(60f, 24f);
-            texto.rectTransform.anchoredPosition = new Vector2(0f, 24f);
+            var rt = Monte("Monte", areaMapa, out var cor);
+            var texto = NovoTexto("Pedras", rt, "", 17f, TextAlignmentOptions.Center, CorTinta);
+            texto.rectTransform.sizeDelta = new Vector2(60f, 20f);
+            texto.rectTransform.anchoredPosition = new Vector2(0f, 20f);
             texto.fontStyle = FontStyles.Bold;
             marcas.Add((monte, rt, cor, texto));
         }
-        // trem e jogador ficam por cima dos montes
+        PorCima();
+    }
+
+    private RectTransform Monte(string nome, Transform pai, out Image cor)
+    {
+        // contorno escuro + bolinha colorida
+        var rt = NovoRect(nome, pai, new Vector2(22f, 22f));
+        var borda = rt.gameObject.AddComponent<Image>();
+        borda.sprite = circulo; borda.color = CorTinta;
+        var dentro = NovoRect("Cor", rt, new Vector2(15f, 15f));
+        cor = dentro.gameObject.AddComponent<Image>();
+        cor.sprite = circulo; cor.color = CorCarvao;
+        return rt;
+    }
+
+    // trem, base e Cândido sempre por cima de tudo
+    private void PorCima()
+    {
+        marcaBase.SetAsLastSibling();
+        nomeBase.SetAsLastSibling();
         marcaTrem.SetAsLastSibling();
         marcaJogador.SetAsLastSibling();
     }
@@ -211,71 +423,181 @@ public class MapaDoMundo : MonoBehaviour
 
         var fundo = NovoRect("Fundo", raiz.transform, Vector2.zero);
         fundo.anchorMin = Vector2.zero; fundo.anchorMax = Vector2.one;
-        fundo.gameObject.AddComponent<Image>().color = new Color(0f, 0f, 0f, 0.88f);
+        fundo.gameObject.AddComponent<Image>().color = new Color(0.02f, 0.02f, 0.02f, 0.9f);
 
-        var moldura = NovoRect("Moldura", raiz.transform, new Vector2(tamanho + 28f, tamanho + 28f));
-        moldura.anchoredPosition = new Vector2(0f, 10f);
-        moldura.gameObject.AddComponent<Image>().color = new Color(0.24f, 0.17f, 0.1f);
+        // o papel: moldura escura, borda de papel e o mapa
+        float x0 = 170f;
+        var moldura = NovoRect("Moldura", raiz.transform, new Vector2(tamanho + 30f, tamanho + 30f));
+        moldura.anchoredPosition = new Vector2(x0, 0f);
+        moldura.gameObject.AddComponent<Image>().color = new Color(0.2f, 0.14f, 0.08f);
+        var borda = NovoRect("Borda", moldura, new Vector2(tamanho + 14f, tamanho + 14f));
+        borda.gameObject.AddComponent<Image>().color = new Color(0.78f, 0.7f, 0.52f);
 
         areaMapa = NovoRect("Mapa", moldura, new Vector2(tamanho, tamanho));
         var img = areaMapa.gameObject.AddComponent<RawImage>();
         img.texture = imagem;
-        img.color = imagem != null ? Color.white : new Color(0.8f, 0.72f, 0.56f);
+        img.color = imagem != null ? new Color(1f, 0.97f, 0.9f) : new Color(0.8f, 0.72f, 0.56f);
+        areaMapa.gameObject.AddComponent<RectMask2D>();
 
-        var titulo = NovoTexto("Titulo", moldura, "MAPA DA REGIÃO", 34f, TextAlignmentOptions.Center, new Color(0.93f, 0.86f, 0.7f));
-        titulo.rectTransform.anchoredPosition = new Vector2(0f, tamanho * 0.5f + 34f);
-        titulo.rectTransform.sizeDelta = new Vector2(tamanho, 40f);
+        Grade();
+        camadaTrilho = NovoRect("Trilho", areaMapa, new Vector2(tamanho, tamanho));
+        Bussola();
+        Escala();
 
-        rodape = NovoTexto("Rodape", moldura, "", 22f, TextAlignmentOptions.Center, new Color(0.93f, 0.86f, 0.7f));
-        rodape.rectTransform.anchoredPosition = new Vector2(0f, -tamanho * 0.5f - 30f);
-        rodape.rectTransform.sizeDelta = new Vector2(tamanho + 200f, 30f);
+        // a base do rádio, no fim da linha
+        marcaBase = NovoRect("Base", areaMapa, new Vector2(24f, 24f));
+        var ib = marcaBase.gameObject.AddComponent<Image>();
+        ib.color = new Color(0.75f, 0.1f, 0.08f);
+        marcaBase.localEulerAngles = new Vector3(0f, 0f, 45f);
+        var contornoBase = marcaBase.gameObject.AddComponent<UnityEngine.UI.Outline>();
+        contornoBase.effectColor = CorTinta; contornoBase.effectDistance = new Vector2(2f, 2f);
+        // o nome fica ao lado (fora do losango girado), alinhado à direita para não sair do papel
+        var tb = NovoTexto("Nome da Base", areaMapa, "BASE DO RÁDIO\n<size=70%>-132 432 -22</size>", 18f, TextAlignmentOptions.Right, new Color(0.55f, 0.04f, 0.02f));
+        tb.rectTransform.sizeDelta = new Vector2(200f, 44f);
+        tb.rectTransform.pivot = new Vector2(1f, 0f);
+        tb.fontStyle = FontStyles.Bold;
+        nomeBase = tb.rectTransform;
 
-        // legenda ao lado do mapa
-        var legenda = NovoRect("Legenda", raiz.transform, new Vector2(300f, 260f));
-        legenda.anchoredPosition = new Vector2(tamanho * 0.5f + 200f, 10f);
-        float y = 100f;
-        void Linha(string nome, Sprite sprite, Color cor, Vector2 tam, float giro = 0f)
-        {
-            var icone = NovoRect(nome, legenda, tam);
-            icone.anchoredPosition = new Vector2(-120f, y);
-            icone.localEulerAngles = new Vector3(0f, 0f, giro);
-            var im = icone.gameObject.AddComponent<Image>();
-            im.sprite = sprite; im.color = cor;
-            var t = NovoTexto(nome, legenda, nome, 22f, TextAlignmentOptions.Left, new Color(0.93f, 0.86f, 0.7f));
-            t.rectTransform.anchoredPosition = new Vector2(30f, y);
-            t.rectTransform.sizeDelta = new Vector2(240f, 30f);
-            y -= 42f;
-        }
-        Linha("carvão (pedras)", circulo, CorCarvao, new Vector2(20f, 20f));
-        Linha("monte vazio", circulo, CorVazio, new Vector2(20f, 20f));
-        Linha("você", seta, CorJogador, new Vector2(24f, 28f));
-        Linha("o trem", null, CorTrem, new Vector2(26f, 11f));
-        Linha("casas e vagões", null, CorTinta, new Vector2(16f, 16f));
-        var fechar = NovoTexto("Fechar", legenda, $"[{tecla}] fechar", 20f, TextAlignmentOptions.Left, new Color(0.75f, 0.68f, 0.55f));
-        fechar.rectTransform.anchoredPosition = new Vector2(10f, y - 20f);
-        fechar.rectTransform.sizeDelta = new Vector2(260f, 30f);
-
-        marcaTrem = NovoRect("Trem", areaMapa, new Vector2(12f, 30f));
+        marcaTrem = NovoRect("Trem", areaMapa, new Vector2(11f, 26f));
         var it = marcaTrem.gameObject.AddComponent<Image>();
         it.color = CorTrem;
         var contornoTrem = marcaTrem.gameObject.AddComponent<UnityEngine.UI.Outline>();
         contornoTrem.effectColor = CorTinta; contornoTrem.effectDistance = new Vector2(2f, 2f);
 
-        // a base do rádio, no fim da linha
-        marcaBase = NovoRect("Base", areaMapa, new Vector2(30f, 30f));
-        var ib = marcaBase.gameObject.AddComponent<Image>();
-        ib.color = new Color(0.75f, 0.1f, 0.08f);
-        marcaBase.localEulerAngles = new Vector3(0f, 0f, 45f);
-        var tb = NovoTexto("Nome", marcaBase, "BASE", 22f, TextAlignmentOptions.Center, new Color(0.6f, 0.05f, 0.03f));
-        tb.rectTransform.localEulerAngles = new Vector3(0f, 0f, -45f);
-        tb.rectTransform.anchoredPosition = new Vector2(-20f, 20f);
-        tb.fontStyle = FontStyles.Bold;
-
-        marcaJogador = NovoRect("Jogador", areaMapa, new Vector2(24f, 30f));
+        marcaJogador = NovoRect("Jogador", areaMapa, new Vector2(22f, 28f));
         var ij = marcaJogador.gameObject.AddComponent<Image>();
         ij.sprite = seta; ij.color = CorJogador;
         var contornoJog = marcaJogador.gameObject.AddComponent<UnityEngine.UI.Outline>();
         contornoJog.effectColor = Color.white; contornoJog.effectDistance = new Vector2(1.5f, 1.5f);
+
+        rodape = NovoTexto("Rodape", moldura, "", 19f, TextAlignmentOptions.Center, CorTextoFraco);
+        rodape.rectTransform.anchoredPosition = new Vector2(0f, -tamanho * 0.5f - 34f);
+        rodape.rectTransform.sizeDelta = new Vector2(tamanho + 100f, 26f);
+
+        Legenda(raiz.transform, x0 - tamanho * 0.5f - 40f);
+    }
+
+    // painel à esquerda: título, o que falta e o que cada marca quer dizer
+    private void Legenda(Transform raiz, float direita)
+    {
+        var painel = NovoRect("Legenda", raiz, new Vector2(400f, tamanho));
+        painel.pivot = new Vector2(1f, 0.5f);
+        painel.anchoredPosition = new Vector2(direita, 0f);
+        float y = tamanho * 0.5f - 20f;
+
+        var titulo = NovoTexto("Titulo", painel, "MAPA DA FERROVIA", 34f, TextAlignmentOptions.Left, CorTexto);
+        Por(titulo.rectTransform, y, 400f, 40f); titulo.fontStyle = FontStyles.Bold; y -= 36f;
+        var sub = NovoTexto("Sub", painel, "anotado pelo Cândido", 18f, TextAlignmentOptions.Left, CorTextoFraco);
+        Por(sub.rectTransform, y, 400f, 24f); y -= 50f;
+
+        faltaTrilho = NovoTexto("Falta", painel, "", 22f, TextAlignmentOptions.Left, CorTexto);
+        Por(faltaTrilho.rectTransform, y, 400f, 30f); y -= 26f;
+        var objetivo = NovoTexto("Objetivo", painel, "siga os trilhos até a base do rádio", 17f, TextAlignmentOptions.Left, CorTextoFraco);
+        Por(objetivo.rectTransform, y, 400f, 24f); y -= 56f;
+
+        TMP_Text Item(RectTransform icone, string texto)
+        {
+            icone.SetParent(painel, false);
+            icone.anchorMin = icone.anchorMax = new Vector2(1f, 0.5f);
+            icone.anchoredPosition = new Vector2(-372f, y);
+            var t = NovoTexto("Item", painel, texto, 20f, TextAlignmentOptions.Left, CorTexto);
+            Por(t.rectTransform, y, 340f, 28f);
+            y -= 40f;
+            return t;
+        }
+        RectTransform Icone(Color cor, Sprite sprite, Vector2 tam, float giro = 0f)
+        {
+            var r = NovoRect("Icone", painel, tam);
+            var im = r.gameObject.AddComponent<Image>(); im.sprite = sprite; im.color = cor;
+            r.localEulerAngles = new Vector3(0f, 0f, giro);
+            return r;
+        }
+
+        Item(Icone(CorJogador, seta, new Vector2(20f, 26f)), "você (Cândido)");
+        Item(Icone(CorTrem, null, new Vector2(10f, 24f), 90f), "o trem");
+        Item(Icone(new Color(0.75f, 0.1f, 0.08f), null, new Vector2(18f, 18f), 45f), "base do rádio (fim da linha)");
+        Item(Icone(CorLapis, null, new Vector2(26f, 5f)), "trilho já percorrido");
+        y -= 8f;
+        var m = Monte("Icone", painel, out _);
+        contaCarvao = Item(m, "carvão");
+        contaPaginas = Item(Folhinha("Icone", painel), "páginas de Stephenson");
+        var casa = NovoTexto("Icone", painel, "<s>Casa</s>", 15f, TextAlignmentOptions.Center, CorTexto);
+        casa.rectTransform.sizeDelta = new Vector2(44f, 20f);
+        contaCasas = Item(casa.rectTransform, "casas");
+        var flor = Icone(new Color(CorVioleta.r, CorVioleta.g, CorVioleta.b, 0.6f), circulo, new Vector2(20f, 20f));
+        contaFlores = Item(flor, "flores violeta");
+        var aviso = NovoTexto("Aviso", painel, "flores violeta: não chegue perto sem máscara", 16f, TextAlignmentOptions.Left, new Color(0.78f, 0.6f, 0.95f));
+        Por(aviso.rectTransform, y, 400f, 22f); y -= 50f;
+
+        var fechar = NovoTexto("Fechar", painel, $"[{tecla}] fechar o mapa", 18f, TextAlignmentOptions.Left, CorTextoFraco);
+        Por(fechar.rectTransform, -tamanho * 0.5f + 20f, 400f, 24f);
+    }
+
+    private static void Por(RectTransform rt, float y, float largura, float altura)
+    {
+        rt.anchorMin = rt.anchorMax = new Vector2(1f, 0.5f);
+        rt.pivot = new Vector2(1f, 0.5f);
+        rt.sizeDelta = new Vector2(largura, altura);
+        rt.anchoredPosition = new Vector2(0f, y);
+    }
+
+    // grade a cada 100 m e as coordenadas na borda a cada 200 m
+    private void Grade()
+    {
+        var camada = NovoRect("Grade", areaMapa, new Vector2(tamanho, tamanho));
+        var cor = new Color(CorTinta.r, CorTinta.g, CorTinta.b, 0.13f);
+        for (float m = 100f; m < mundoTamanho.x; m += 100f)
+        {
+            float x = (m / mundoTamanho.x - 0.5f) * tamanho;
+            var l = NovoRect("V", camada, new Vector2(1.5f, tamanho)); l.anchoredPosition = new Vector2(x, 0f);
+            l.gameObject.AddComponent<Image>().color = cor;
+            if (Mathf.RoundToInt(m) % 200 == 0)
+            {
+                var t = NovoTexto("X", camada, Mathf.RoundToInt(mundoMin.x + m).ToString(), 12f, TextAlignmentOptions.Center, new Color(CorTinta.r, CorTinta.g, CorTinta.b, 0.6f));
+                t.rectTransform.sizeDelta = new Vector2(50f, 14f);
+                t.rectTransform.anchoredPosition = new Vector2(x, -tamanho * 0.5f + 9f);
+            }
+        }
+        for (float m = 100f; m < mundoTamanho.y; m += 100f)
+        {
+            float y = (m / mundoTamanho.y - 0.5f) * tamanho;
+            var l = NovoRect("H", camada, new Vector2(tamanho, 1.5f)); l.anchoredPosition = new Vector2(0f, y);
+            l.gameObject.AddComponent<Image>().color = cor;
+            if (Mathf.RoundToInt(m) % 200 == 0)
+            {
+                var t = NovoTexto("Z", camada, Mathf.RoundToInt(mundoMin.y + m).ToString(), 12f, TextAlignmentOptions.Left, new Color(CorTinta.r, CorTinta.g, CorTinta.b, 0.6f));
+                t.rectTransform.sizeDelta = new Vector2(50f, 14f);
+                t.rectTransform.pivot = new Vector2(0f, 0.5f);
+                t.rectTransform.anchoredPosition = new Vector2(-tamanho * 0.5f + 4f, y + 8f);
+            }
+        }
+    }
+
+    // rosa dos ventos simples no canto
+    private void Bussola()
+    {
+        var b = NovoRect("Bussola", areaMapa, new Vector2(46f, 46f));
+        b.anchoredPosition = new Vector2(tamanho * 0.5f - 40f, tamanho * 0.5f - 46f);
+        var a = b.gameObject.AddComponent<Image>(); a.sprite = anel; a.color = new Color(CorTinta.r, CorTinta.g, CorTinta.b, 0.8f);
+        var s = NovoRect("Norte", b, new Vector2(14f, 20f)); s.anchoredPosition = new Vector2(0f, 6f);
+        var si = s.gameObject.AddComponent<Image>(); si.sprite = seta; si.color = CorLapis;
+        var n = NovoTexto("N", b, "N", 18f, TextAlignmentOptions.Center, CorTinta);
+        n.rectTransform.sizeDelta = new Vector2(30f, 20f);
+        n.rectTransform.anchoredPosition = new Vector2(0f, 36f);
+        n.fontStyle = FontStyles.Bold;
+    }
+
+    // barra de escala de 100 m no canto de cima, à esquerda
+    private void Escala()
+    {
+        float px = 100f / mundoTamanho.x * tamanho;
+        var barra = NovoRect("Escala", areaMapa, new Vector2(px, 5f));
+        barra.anchoredPosition = new Vector2(-tamanho * 0.5f + 30f + px * 0.5f, tamanho * 0.5f - 40f);
+        barra.gameObject.AddComponent<Image>().color = CorTinta;
+        var t = NovoTexto("100 m", areaMapa, "100 m", 14f, TextAlignmentOptions.Center, CorTinta);
+        t.rectTransform.sizeDelta = new Vector2(px, 16f);
+        t.rectTransform.anchoredPosition = barra.anchoredPosition + new Vector2(0f, 12f);
+        t.fontStyle = FontStyles.Bold;
     }
 
     private static RectTransform NovoRect(string nome, Transform pai, Vector2 tam)
@@ -295,6 +617,7 @@ public class MapaDoMundo : MonoBehaviour
         if (fonte != null) t.font = fonte;
         t.text = texto; t.fontSize = tam; t.alignment = alinhar; t.color = cor;
         t.raycastTarget = false; t.textWrappingMode = TextWrappingModes.NoWrap;
+        t.richText = true;
         return t;
     }
 
@@ -311,6 +634,23 @@ public class MapaDoMundo : MonoBehaviour
                 float d = Vector2.Distance(new Vector2(x + 0.5f, y + 0.5f), new Vector2(n / 2f, n / 2f));
                 byte a = (byte)(Mathf.Clamp01(n / 2f - d) * 255);
                 px[y * n + x] = new Color32(255, 255, 255, a);
+            }
+        tex.SetPixels32(px); tex.Apply();
+        return Sprite.Create(tex, new Rect(0, 0, n, n), new Vector2(0.5f, 0.5f));
+    }
+
+    // só a borda de um círculo
+    private static Sprite Anel()
+    {
+        const int n = 64;
+        var tex = new Texture2D(n, n, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
+        var px = new Color32[n * n];
+        for (int y = 0; y < n; y++)
+            for (int x = 0; x < n; x++)
+            {
+                float d = Vector2.Distance(new Vector2(x + 0.5f, y + 0.5f), new Vector2(n / 2f, n / 2f));
+                float a = Mathf.Clamp01(n / 2f - d) * Mathf.Clamp01(d - (n / 2f - 7f));
+                px[y * n + x] = new Color32(255, 255, 255, (byte)(a * 255));
             }
         tex.SetPixels32(px); tex.Apply();
         return Sprite.Create(tex, new Rect(0, 0, n, n), new Vector2(0.5f, 0.5f));
