@@ -79,6 +79,24 @@ public static class FinalTest
         ultimoMomento = nome;
         log.AppendLine($"  momento: {nome} ({EditorApplication.timeSinceStartup - inicio:0} s)");
         var cam = GameObject.Find("Camera do Final")?.GetComponent<Camera>();
+        if (nome == "de joelhos" || nome == "chorando" || nome == "grito")
+        {
+            if (cam != null) CamTest.Foto("final_" + nome.Replace(' ', '_'), cam);
+            var corpo = GameObject.FindWithTag("Player")?.GetComponentInChildren<CorpoAnimado>(true);
+            Check(corpo != null && corpo.Ajoelhar > 0.9f, $"{nome}: Cândido de joelhos ({(corpo != null ? corpo.Ajoelhar : -1f):0.00})");
+            // foto de perto do corpo
+            if (corpo != null)
+            {
+                var go = new GameObject("cam corpo"); var c = go.AddComponent<Camera>(); c.fieldOfView = 40f; c.depth = 200;
+                var alvo = corpo.transform.position + Vector3.up * 0.75f;
+                var f = corpo.transform.forward;
+                go.transform.position = alvo + f * 2.6f + corpo.transform.right * 1.4f + Vector3.up * 0.4f;
+                go.transform.LookAt(alvo);
+                CamTest.Foto("final_corpo_" + nome.Replace(' ', '_'), c);
+                UnityEngine.Object.DestroyImmediate(go);
+            }
+            if (nome == "de joelhos") { Wav(SomDoFinal.Choro(), "Temp/TheRailway/final_choro.wav"); Wav(SomDoFinal.Grito(), "Temp/TheRailway/final_grito.wav"); }
+        }
         if (nome == "base vazia" || nome == "sozinho" || nome == "fim da cena")
         {
             if (cam != null) CamTest.Foto("final_" + nome.Replace(' ', '_'), cam);
@@ -114,6 +132,10 @@ public static class FinalTest
                     // conteúdo de Stephenson
                     var paginas = UnityEngine.Object.FindObjectsByType<Jornal>(FindObjectsSortMode.None).Where(j => j.name == "Pagina Stephenson").ToList();
                     Check(paginas.Count == 8, $"páginas 2 a 9 espalhadas pelas casas ({paginas.Count})");
+                    var extras = UnityEngine.Object.FindObjectsByType<Jornal>(FindObjectsSortMode.None).Where(j => j.name.StartsWith("Pagina Extra")).ToList();
+                    Check(extras.Count == 4, $"páginas 10 a 13 nos acampamentos e no trem ({string.Join("; ", extras.Select(j => j.name + " em " + j.Lugar + " " + j.transform.position.ToString("F1")))})");
+                    var todas = UnityEngine.Object.FindObjectsByType<Jornal>(FindObjectsSortMode.None).Where(j => j.PaginaStephenson).ToList();
+                    Check(todas.All(j => j.Data.EndsWith("de " + Stephenson.TotalPaginas) || j.Flag == Stephenson.Flag(1)), $"todas dizem \"de {Stephenson.TotalPaginas}\" ({string.Join(", ", todas.Select(j => j.Data).Distinct().Take(4))})");
                     Check(UnityEngine.Object.FindFirstObjectByType<ViagemStephenson>() != null, "a história de Stephenson está ativa na cena");
                     Check(GameObject.Find("Diario do Radio") != null, "diário do rádio na frente da base");
                     Check(GameObject.Find("Pichacao") != null, "placa pichada na base");
@@ -141,6 +163,21 @@ public static class FinalTest
                 Fim();
                 break;
         }
+    }
+
+    private static void Wav(AudioClip c, string caminho)
+    {
+        var d = new float[c.samples * c.channels];
+        c.GetData(d, 0);
+        using (var w = new BinaryWriter(File.Create(caminho)))
+        {
+            int bytes = d.Length * 2;
+            w.Write(System.Text.Encoding.ASCII.GetBytes("RIFF")); w.Write(36 + bytes); w.Write(System.Text.Encoding.ASCII.GetBytes("WAVEfmt "));
+            w.Write(16); w.Write((short)1); w.Write((short)c.channels); w.Write(c.frequency); w.Write(c.frequency * c.channels * 2); w.Write((short)(c.channels * 2)); w.Write((short)16);
+            w.Write(System.Text.Encoding.ASCII.GetBytes("data")); w.Write(bytes);
+            foreach (var v in d) w.Write((short)(Mathf.Clamp(v, -1f, 1f) * 32767f));
+        }
+        log.AppendLine($"  som salvo: {caminho} ({c.length:0.0} s)");
     }
 
     private static void Fim()

@@ -138,7 +138,49 @@ public class ChegadaBase : Interagivel
         yield return Esperar(1.5f);
         Momento?.Invoke("fim da cena");
         yield return Legenda("Só eu.");
-        yield return Esperar(1.2f);
+        yield return Esperar(0.8f);
+
+        // ele não aguenta: cai de joelhos, chora e grita sozinho no meio da base
+        var corpo = jogador != null ? jogador.GetComponentInChildren<CorpoAnimado>(true) : null;
+        var voz = gameObject.AddComponent<AudioSource>();
+        voz.spatialBlend = 0f; voz.volume = 0.9f; voz.ignoreListenerPause = true;
+        var eco = gameObject.AddComponent<AudioEchoFilter>();
+        eco.delay = 380f; eco.decayRatio = 0.32f; eco.wetMix = 0.45f; eco.dryMix = 1f;
+        Vector3 perto = dentro + olhar * 2.6f + Vector3.up * 1.1f + Vector3.Cross(Vector3.up, olhar) * 0.8f;
+        StartCoroutine(Mover(cam.transform, cam.transform.position, perto, dentro + Vector3.up * 0.5f, 4f));
+        for (float t = 0f; t < 1.3f; t += Time.unscaledDeltaTime * Velocidade)
+        {
+            if (corpo != null) corpo.Ajoelhar = Mathf.SmoothStep(0f, 1f, t / 1.3f);
+            yield return null;
+        }
+        if (corpo != null) corpo.Ajoelhar = 1f;
+        Momento?.Invoke("de joelhos");
+        if (corpo != null) corpo.Chorar = 1f;
+        voz.clip = SomDoFinal.Choro(); voz.Play();
+        yield return Legenda("(chorando)");
+        Momento?.Invoke("chorando");
+        yield return Legenda("Eu atravessei tudo... pra isso?");
+        yield return Legenda("Por quê...");
+        yield return Esperar(0.6f);
+
+        // o grito: a câmera sobe rápido e ele fica pequeno no meio do nada
+        voz.Stop();
+        voz.PlayOneShot(SomDoFinal.Grito());
+        Vector3 longe = dentro + Vector3.up * 22f - olhar * 9f;
+        StartCoroutine(Mover(cam.transform, cam.transform.position, longe, dentro, 3.2f));
+        StartCoroutine(Tremer(cam.transform, 1.2f, 0.12f));
+        for (float t = 0f; t < 0.45f; t += Time.unscaledDeltaTime * Velocidade)
+        {
+            if (corpo != null) { corpo.Gritar = Mathf.SmoothStep(0f, 1f, t / 0.45f); corpo.Chorar = 0f; }
+            yield return null;
+        }
+        if (corpo != null) corpo.Gritar = 1f;
+        Momento?.Invoke("grito");
+        legenda.fontSize *= 1.4f;
+        yield return Legenda("NINGUÉÉÉM!");
+        legenda.fontSize /= 1.4f;
+        if (corpo != null) { corpo.Gritar = 0f; corpo.Chorar = 1f; }
+        yield return Esperar(1.6f);
 
         // corte seco para o preto
         preto.alpha = 1f;
@@ -170,6 +212,16 @@ public class ChegadaBase : Interagivel
         var ter = Terrain.activeTerrain;
         if (ter != null) p.y = ter.SampleHeight(p) + ter.transform.position.y;
         return p;
+    }
+
+    private IEnumerator Tremer(Transform t, float duracao, float forca)
+    {
+        for (float s = 0f; s < duracao && t != null; s += Time.unscaledDeltaTime * Velocidade)
+        {
+            float k = forca * (1f - s / duracao);
+            t.position += new Vector3(Random.Range(-k, k), Random.Range(-k, k), Random.Range(-k, k));
+            yield return null;
+        }
     }
 
     // o Cândido vira devagar, olhando a base vazia em volta

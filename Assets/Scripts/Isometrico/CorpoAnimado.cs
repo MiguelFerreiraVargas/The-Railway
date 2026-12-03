@@ -42,6 +42,14 @@ public class CorpoAnimado : MonoBehaviour
     [Tooltip("Para que lado os dedos fecham (depende do rig).")]
     public float sinalDedos = 1f;
 
+    /// <summary>Cena final: 0 = de pé, 1 = de joelhos, curvado, com as mãos no rosto.</summary>
+    public float Ajoelhar { get; set; }
+    /// <summary>Cena final: soluços (os ombros tremem) enquanto está de joelhos (0 a 1).</summary>
+    public float Chorar { get; set; }
+    /// <summary>Cena final: o grito (cabeça para trás, braços abertos para baixo), 0 a 1.</summary>
+    public float Gritar { get; set; }
+    private float canela = 0.45f;
+
     /// <summary>Arma na mão ("" = nenhuma): muda a pose de carregar.</summary>
     public string Arma { get; set; } = "";
     public Transform MaoEsquerda { get; private set; }
@@ -88,6 +96,7 @@ public class CorpoAnimado : MonoBehaviour
         quedaE = Queda(bracoE, antebracoE, 1f);
         quedaD = Queda(bracoD, antebracoD, -1f);
         ultimaPos = raiz.position;
+        if (canelaE != null && peE != null) canela = Vector3.Distance(canelaE.position, peE.position);
         cc = raiz.GetComponent<CharacterController>();
         trens = FindObjectsByType<TrainInteraction>(FindObjectsSortMode.None);
 
@@ -142,7 +151,7 @@ public class CorpoAnimado : MonoBehaviour
         float v;
         bool sentado = false;
         bool descendo = false;
-        foreach (var t in trens) if (t != null) { if (t.IsInsideTrain) sentado = true; if (t.Descendo) descendo = true; }
+        foreach (var t in trens) if (t != null) { if (t.IsInsideTrain) sentado = true; if (t.Descendo || t.Subindo) descendo = true; }
         if (sentado) { v = 0f; d = Vector3.zero; }
         else if (descendo) v = Mathf.Min(d.magnitude / dt, velocidadeAndar); // descendo do trem: pela posição
         else if (cc != null && cc.enabled)
@@ -248,13 +257,34 @@ public class CorpoAnimado : MonoBehaviour
         Girar(head, Vector3.up, -2f * s * m + 4f * gesto);
         Girar(head, dir, inclinarCorrer * 0.6f * r * m);
 
+        // Cena final: de joelhos, curvado, mãos no rosto, soluçando; no grito, cabeça para trás e braços abertos
+        float aj = Suave(Ajoelhar), gr = Suave(Gritar) * aj;
+        if (aj > 0.001f)
+        {
+            float soluco = Chorar * (1f - gr) * Mathf.Max(0f, Mathf.Sin(Time.time * 7.5f)) * (0.6f + 0.4f * Mathf.Sin(Time.time * 1.3f));
+            Girar(coxaE, dir, -8f * aj); Girar(coxaD, dir, -14f * aj);
+            Girar(canelaE, dir, 86f * aj); Girar(canelaD, dir, 88f * aj);
+            Girar(peE, dir, 35f * aj); Girar(peD, dir, 35f * aj);
+            float curva = 1f - gr;
+            Girar(spine, dir, (32f * curva - 10f * gr) * aj + 4f * soluco);
+            Girar(chest, dir, (16f * curva - 8f * gr) * aj + 3f * soluco);
+            Girar(head, dir, (26f * curva - 42f * gr) * aj);
+            // mãos no rosto (chorando) -> braços abertos para baixo (grito)
+            Girar(bracoE, dir, -30f * aj * curva + 4f * soluco);
+            Girar(bracoD, dir, -30f * aj * curva + 4f * soluco);
+            Girar(antebracoE, dir, -118f * aj * curva);
+            Girar(antebracoD, dir, -118f * aj * curva);
+            Girar(bracoE, frente, -40f * gr); Girar(bracoD, frente, 40f * gr);
+            Girar(antebracoE, dir, -12f * gr); Girar(antebracoD, dir, -12f * gr);
+        }
+
         // Dedos fechados em volta do cabo (a esquerda só com o rifle)
         FecharMao(MaoDireita, dedosD, polegarD1, polegarD2, segurar);
         FecharMao(MaoEsquerda, dedosE, polegarE1, polegarE2, rifle);
 
         // Sobe e desce a cada passo, numa onda suave (dois picos por ciclo)
         float pulo = Mathf.Cos(2f * fase) * 0.5f * Mathf.Lerp(0.018f, 0.035f, r) * m;
-        transform.localPosition = posModelo + new Vector3(0f, pulo + respira * 0.004f, 0f);
+        transform.localPosition = posModelo + new Vector3(0f, pulo + respira * 0.004f - canela * 1.1f * Suave(Ajoelhar), 0f);
     }
 
     // dobra os dedos em volta do eixo que atravessa os nós dos dedos (do dedo para o polegar)
