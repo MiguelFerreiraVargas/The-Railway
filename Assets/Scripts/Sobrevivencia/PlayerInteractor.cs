@@ -90,7 +90,7 @@ public class PlayerInteractor : MonoBehaviour
         {
             var col = acertos[i].collider;
             if (col == null || (ModoCamera.Instance != null && col.transform.IsChildOf(ModoCamera.Instance.transform))) continue;
-            var it = col.GetComponentInParent<Interagivel>();
+            var it = Usavel(col);
             if (primeiro == null)
             {
                 if (it == null)
@@ -98,14 +98,13 @@ public class PlayerInteractor : MonoBehaviour
                     if (!col.isTrigger) return null; // parede/chão na frente: nada
                     continue;                        // gatilho sem nada: atravessa
                 }
-                if (!it.Disponivel) return null;
                 primeiro = it; distPrimeiro = acertos[i].distance;
                 if (it.Prioridade >= 0f) return it;
                 continue;
             }
             // já achou algo genérico: procura algo mais importante logo atrás
             if (acertos[i].distance - distPrimeiro > 1.2f) break;
-            if (it != null && it != primeiro && it.Disponivel && it.Prioridade > primeiro.Prioridade) return it;
+            if (it != null && it != primeiro && it.Prioridade > primeiro.Prioridade) return it;
         }
         return primeiro;
     }
@@ -113,36 +112,106 @@ public class PlayerInteractor : MonoBehaviour
     private static readonly System.Collections.Generic.IComparer<RaycastHit> Comparer =
         System.Collections.Generic.Comparer<RaycastHit>.Create((a, b) => a.distance.CompareTo(b.distance));
 
-    private readonly RaycastHit[] debaixoDoMouse = new RaycastHit[24];
+    private static readonly RaycastHit[] debaixoDoMouse = new RaycastHit[32];
 
-    // Isométrica: o que o mouse está em cima (mesmo alvo do painel). Sem nada debaixo do mouse, não há o que pegar.
+    /// <summary>
+    /// A coisa usável de um colisor: entre os Interagivel dele e dos pais, a disponível de maior
+    /// prioridade (a porta trancada e a porta comum ficam no mesmo objeto, por exemplo).
+    /// </summary>
+    public static Interagivel Usavel(Collider col)
+    {
+        if (col == null) return null;
+        Interagivel melhor = null;
+        foreach (var it in col.GetComponentsInParent<Interagivel>())
+            if (it != null && it.Disponivel && (melhor == null || it.Prioridade > melhor.Prioridade)) melhor = it;
+        return melhor;
+    }
+
+    /// <summary>
+    /// Isométrica: a coisa que o raio do mouse aponta. Telhado, forro e paredes ficam cortados na
+    /// isométrica, então não tampam o mouse; o que vale é o Cândido enxergar a coisa de onde está
+    /// (não pega do outro lado da parede). Só o chão em que o mouse bate (na altura dos pés) para o raio.
+    /// </summary>
+    public static Interagivel Apontado(Ray ray, Transform jogador, float alcance, out Interagivel longe)
+    {
+        longe = null;
+        int n = Physics.RaycastNonAlloc(ray, debaixoDoMouse, 80f, ~0, QueryTriggerInteraction.Collide);
+        System.Array.Sort(debaixoDoMouse, 0, n, Comparer);
+        var r = Escolher(n, jogador, alcance, ref longe);
+        if (r != null || longe != null) return r;
+        // item pequeno: aceita o mouse um pouco ao lado dele
+        n = Physics.SphereCastNonAlloc(ray, 0.16f, debaixoDoMouse, 80f, ~0, QueryTriggerInteraction.Collide);
+        System.Array.Sort(debaixoDoMouse, 0, n, Comparer);
+        return Escolher(n, jogador, alcance, ref longe, true);
+    }
+
+    private static Interagivel Escolher(int n, Transform jogador, float alcance, ref Interagivel longe, bool soItens = false)
+    {
+        float pes = jogador.position.y;
+        Vector3 peito = jogador.position + Vector3.up * 0.9f;
+        Interagivel primeiro = null;
+        for (int i = 0; i < n; i++)
+        {
+            var h = debaixoDoMouse[i];
+            var col = h.collider;
+            if (col == null || col.transform.IsChildOf(jogador)) continue;
+            var it = Usavel(col);
+            if (it != null && (!soItens || it is ItemColetavel))
+            {
+                if (!AVistaDe(peito, col, it, jogador)) continue; // do outro lado da parede
+                // só dá para usar de perto: mede até a borda da coisa (o trem e o monte de carvão são grandes)
+                Vector3 borda = col.bounds.ClosestPoint(peito);
+                Vector3 d = borda - peito; d.y = Mathf.Max(0f, Mathf.Abs(d.y) - 0.9f);
+                if (d.magnitude > alcance) { if (longe == null) longe = it; continue; }
+                // um item ganha da porta, da pia ou do armário em que está (o mouse mira o item)
+                if (it is ItemColetavel) return it;
+                if (primeiro == null) primeiro = it;
+                continue;
+            }
+            if (col.isTrigger || h.point == Vector3.zero) continue;
+            // o chão onde o mouse está (ou o terreno): o que estiver embaixo dele não conta
+            if (col is TerrainCollider || (h.normal.y > 0.7f && h.point.y < pes + 0.45f)) break;
+        }
+        if (primeiro != null) longe = null;
+        return primeiro;
+    }
+
+    private static readonly RaycastHit[] noCaminhoEst = new RaycastHit[16];
+
+    private static bool AVistaDe(Vector3 de, Collider col, Interagivel it, Transform jogador)
+        => LivreDe(de, col.bounds.center, it, jogador) || LivreDe(de, col.bounds.ClosestPoint(de), it, jogador);
+
+    private static bool LivreDe(Vector3 de, Vector3 ate, Interagivel it, Transform jogador)
+    {
+        Vector3 d = ate - de;
+        float dist = d.magnitude;
+        if (dist < 0.05f) return true;
+        int n = Physics.RaycastNonAlloc(de, d / dist, noCaminhoEst, dist, ~0, QueryTriggerInteraction.Ignore);
+        for (int i = 0; i < n; i++)
+        {
+            var c = noCaminhoEst[i].collider;
+            if (c == null || c.transform.IsChildOf(jogador) || c.transform.IsChildOf(it.transform) || it.transform.IsChildOf(c.transform)) continue;
+            if (c is TerrainCollider) continue;
+            // móvel baixo (mesa, balcão, caixa) na frente de um item não conta; parede é mais alta que o peito
+            if (c.bounds.max.y < de.y) continue;
+            // a própria porta (fechada) não tampa a si mesma
+            if (c.GetComponentInParent<PortaAutomatica>() != null && it is PortaAutomatica) continue;
+            return false;
+        }
+        return true;
+    }
+
+    // Isométrica: o que o mouse está em cima; sem nada debaixo do mouse, o que estiver mais perto e de frente.
     private Interagivel PeloMouse(Camera cam, Transform jogador)
     {
         Vector2? m = PainelDoItem.MouseTeste ?? (Mouse.current != null ? Mouse.current.position.ReadValue() : (Vector2?)null);
-        if (m == null) return null;
+        if (m == null) return MaisProximo(jogador);
         Vector2 p = m.Value;
-        if (p.x < 0f || p.y < 0f || p.x > Screen.width || p.y > Screen.height) return null;
-
-        var ray = cam.ScreenPointToRay(p);
-        int n = Physics.RaycastNonAlloc(ray, debaixoDoMouse, 60f, camadas, QueryTriggerInteraction.Collide);
-        System.Array.Sort(debaixoDoMouse, 0, n, Comparer);
-        for (int i = 0; i < n; i++)
-        {
-            var col = debaixoDoMouse[i].collider;
-            if (col == null || col.transform.IsChildOf(jogador)) continue;
-            var it = col.GetComponentInParent<Interagivel>();
-            if (it != null && it.Disponivel)
-            {
-                // só dá para usar de perto: mede até a borda da coisa (o trem e o monte de carvão são grandes)
-                Vector3 peito = jogador.position + Vector3.up * 0.9f;
-                Vector3 borda = col.bounds.ClosestPoint(peito);
-                Vector3 d = borda - peito; d.y = Mathf.Max(0f, Mathf.Abs(d.y) - 0.9f);
-                if (d.magnitude > alcanceMouse) { Longe = it; return null; }
-                return it;
-            }
-            if (!col.isTrigger) return null; // parede, árvore, chão na frente do item
-        }
-        return null;
+        if (p.x < 0f || p.y < 0f || p.x > Screen.width || p.y > Screen.height) return MaisProximo(jogador);
+        var it = Apontado(cam.ScreenPointToRay(p), jogador, alcanceMouse, out var longe);
+        Longe = longe;
+        if (it != null || longe != null) return it;
+        return MaisProximo(jogador);
     }
 
     // Isométrica: o que estiver mais perto e mais de frente para o Cândido
@@ -156,45 +225,18 @@ public class PlayerInteractor : MonoBehaviour
         {
             var col = pertos[i];
             if (col == null || col.transform.IsChildOf(jogador)) continue;
-            var it = col.GetComponentInParent<Interagivel>();
-            if (it == null || !it.Disponivel) continue;
+            var it = Usavel(col);
+            if (it == null) continue;
             Vector3 ponto = col.bounds.ClosestPoint(centro);
             Vector3 d = ponto - centro; d.y = 0f;
             float dist = d.magnitude;
             float frente = dist > 0.05f ? Vector3.Dot(jogador.forward, d / dist) : 1f;
             if (frente < -0.35f) continue; // atrás das costas
-            if (!AVista(centro, col, it, jogador)) continue; // do outro lado da parede: tem que entrar no cômodo
+            if (!AVistaDe(centro, col, it, jogador)) continue; // do outro lado da parede: tem que entrar no cômodo
             float nota = dist - frente * 0.7f - it.Prioridade;
             if (nota < melhorNota) { melhorNota = nota; melhor = it; }
         }
         return melhor;
-    }
-
-    private readonly RaycastHit[] noCaminho = new RaycastHit[16];
-
-    // Se nada sólido (parede, porta fechada) fica entre o peito do Cândido e a coisa.
-    // Vale se der para ver o centro dela ou o ponto mais perto dela.
-    private bool AVista(Vector3 de, Collider col, Interagivel it, Transform jogador)
-    {
-        return Livre(de, col.bounds.center, it, jogador) || Livre(de, col.bounds.ClosestPoint(de), it, jogador);
-    }
-
-    private bool Livre(Vector3 de, Vector3 ate, Interagivel it, Transform jogador)
-    {
-        Vector3 d = ate - de;
-        float dist = d.magnitude;
-        if (dist < 0.05f) return true;
-        int n = Physics.RaycastNonAlloc(de, d / dist, noCaminho, dist, camadas, QueryTriggerInteraction.Ignore);
-        for (int i = 0; i < n; i++)
-        {
-            var c = noCaminho[i].collider;
-            if (c == null || c.transform.IsChildOf(jogador) || c.transform.IsChildOf(it.transform)) continue;
-            if (c is TerrainCollider) continue;
-            // móvel baixo (mesa, balcão, caixa) na frente de um item não conta; parede é mais alta que o peito
-            if (c.bounds.max.y < de.y) continue;
-            return false;
-        }
-        return true;
     }
 
     // Na isométrica o aviso fica em cima da cabeça do Cândido; em primeira pessoa, embaixo da mira
