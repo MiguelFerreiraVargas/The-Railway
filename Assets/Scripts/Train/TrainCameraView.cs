@@ -5,9 +5,10 @@ using UnityEngine.InputSystem;
 using UnityEngine.UI;
 
 /// <summary>
-/// Câmera de fora da locomotiva. Dentro do trem, V (ou segurar Ctrl) troca entre a cabine e uma
-/// câmera atrás e acima do trem, que acompanha as curvas. O mouse gira em volta e a roda dá zoom.
+/// Câmera de fora da locomotiva: com o Cândido no trem ela é a câmera (fixa, sem trocar), atrás e acima
+/// do trem, acompanhando as curvas. O mouse gira em volta e a roda dá zoom.
 /// Ao descer do trem volta sozinha para a câmera do jogador.
+/// ("soCameraDeFora" desligado traz de volta a troca antiga: V ou Ctrl alternam com a cabine.)
 /// </summary>
 public class TrainCameraView : MonoBehaviour
 {
@@ -52,6 +53,8 @@ public class TrainCameraView : MonoBehaviour
 
     [Header("Teclas")]
     public Key teclaTrocar = Key.V;
+    [Tooltip("No trem a câmera é sempre a de fora (a mais livre); desligado, V/Ctrl alternam com a cabine.")]
+    public bool soCameraDeFora = true;
 
     /// <summary>Se a câmera de fora do trem está ativa.</summary>
     public static bool Ativa { get; private set; }
@@ -103,7 +106,7 @@ public class TrainCameraView : MonoBehaviour
             alternada = !alternada;
 
         bool ctrl = Keyboard.current.leftCtrlKey.isPressed || Keyboard.current.rightCtrlKey.isPressed;
-        bool querVer = dentro && (alternada || ctrl);
+        bool querVer = dentro && (soCameraDeFora || alternada || ctrl);
 
         if (querVer && !viewingTrain) EnterTrainCamera();
         else if (!querVer && viewingTrain) ExitTrainCamera();
@@ -265,7 +268,9 @@ public class TrainCameraView : MonoBehaviour
         if (dica == null) return;
         dica.alpha = Mathf.MoveTowards(dica.alpha, dentro && !PauseMenu.IsPaused ? 1f : 0f, Time.unscaledDeltaTime * 4f);
         if (dica.alpha <= 0f) return;
-        textoDica.text = viewingTrain
+        textoDica.text = soCameraDeFora
+            ? "<color=#E8B04A>[mouse]</color> girar a câmera    <color=#E8B04A>[roda]</color> zoom"
+            : viewingTrain
             ? $"<color=#E8B04A>[{teclaTrocar}]</color> voltar para a cabine    <color=#E8B04A>[mouse]</color> girar    <color=#E8B04A>[roda]</color> zoom"
             : $"<color=#E8B04A>[{teclaTrocar}]</color> câmera de fora do trem";
     }

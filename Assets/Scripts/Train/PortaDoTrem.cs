@@ -9,7 +9,7 @@ public class PortaDoTrem : Interagivel
     public TrainInteraction trem;
 
     public override string Texto => "SUBIR NO TREM";
-    public override bool Disponivel => base.Disponivel && trem != null && !trem.IsInsideTrain && !trem.Descendo;
+    public override bool Disponivel => base.Disponivel && trem != null && !trem.IsInsideTrain && !trem.Descendo && !trem.Subindo;
 
     public override void Interagir()
     {

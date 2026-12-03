@@ -58,6 +58,8 @@ public class TrainInteraction : MonoBehaviour, ISaveState
     public bool IsInsideTrain => insideTrain;
     /// <summary>O Cândido está descendo da cabine (animação de saída).</summary>
     public bool Descendo { get; private set; }
+    /// <summary>Subindo na cabine (anda até a porta, sobe o degrau e vai até o banco).</summary>
+    public bool Subindo { get; private set; }
 
     private bool accelerating = false;
     private bool braking = false;
@@ -482,6 +484,14 @@ public class TrainInteraction : MonoBehaviour, ISaveState
             return;
         }
 
+        if (!subidaFeita && !Subindo && !Descendo)
+        {
+            StopAllCoroutines();
+            StartCoroutine(Subir());
+            return;
+        }
+        subidaFeita = false;
+
         insideTrain = true;
         accelerating = combustivel == null || combustivel.TemCarvao;
 
@@ -516,6 +526,103 @@ public class TrainInteraction : MonoBehaviour, ISaveState
         Debug.Log(
             "Trem começou a acelerar!"
         );
+    }
+
+    // =========================================================
+    // SUBIR NA CABINE (o contrário da descida: até a porta, o degrau num impulso e o banco)
+    // =========================================================
+
+    private bool subidaFeita;
+
+    IEnumerator Subir()
+    {
+        Subindo = true;
+        var fpc = player.GetComponent<FirstPersonController>();
+        if (fpc != null) fpc.enabled = false;
+        if (characterController != null) characterController.enabled = false;
+        StopPlayer();
+
+        Vector3 inicio = player.position;
+        Vector3 banco = trainSeat.TransformPoint(seatOffset);
+        if (CaminhoDeSubida(inicio, out Vector3 chao, out Vector3 beira, out Vector3 paraDentro))
+        {
+            // anda até o pé da porta
+            Vector3 ate = Vector3.ProjectOnPlane(chao - inicio, Vector3.up);
+            float dist = ate.magnitude;
+            Quaternion de = player.rotation;
+            Quaternion paraPorta = dist > 0.05f ? Quaternion.LookRotation(ate / dist) : Quaternion.LookRotation(paraDentro);
+            float tempoAndar = Mathf.Clamp(dist / 2.2f, 0.15f, 1.4f);
+            for (float t = 0f; t < 1f; t += Time.deltaTime / tempoAndar)
+            {
+                player.position = Vector3.Lerp(inicio, chao, Mathf.SmoothStep(0f, 1f, t));
+                player.rotation = Quaternion.Slerp(de, paraPorta, Mathf.Clamp01(t * 3f));
+                yield return null;
+            }
+            // vira para a cabine, agacha um pouco e sobe o degrau num impulso
+            Quaternion paraCabine = Quaternion.LookRotation(paraDentro);
+            for (float t = 0f; t < 1f; t += Time.deltaTime / 0.18f)
+            {
+                player.rotation = Quaternion.Slerp(player.rotation, paraCabine, Mathf.Clamp01(Time.deltaTime * 14f));
+                player.position = chao - Vector3.up * Mathf.Sin(t * Mathf.PI) * 0.06f;
+                yield return null;
+            }
+            for (float t = 0f; t < 1f; t += Time.deltaTime / Mathf.Max(0.05f, tempoDescer * 1.25f))
+            {
+                Vector3 p = Vector3.Lerp(chao, beira, Mathf.SmoothStep(0f, 1f, t));
+                // a subida vem antes de andar para dentro: o pé sobe primeiro
+                p.y = Mathf.Lerp(chao.y, beira.y, 1f - (1f - t) * (1f - t)) + Mathf.Sin(t * Mathf.PI) * 0.16f;
+                player.position = p;
+                player.rotation = Quaternion.Slerp(player.rotation, paraCabine, Mathf.Clamp01(Time.deltaTime * 12f));
+                yield return null;
+            }
+            inicio = beira;
+        }
+
+        // anda até o banco e vira para a frente do trem
+        Vector3 ateBanco = Vector3.ProjectOnPlane(banco - inicio, Vector3.up);
+        Quaternion deBanco = player.rotation;
+        Quaternion paraBanco = ateBanco.sqrMagnitude > 0.01f ? Quaternion.LookRotation(ateBanco.normalized) : player.rotation;
+        Vector3 frenteTrem = Vector3.ProjectOnPlane(trainSeat.forward, Vector3.up);
+        Quaternion sentado = frenteTrem.sqrMagnitude > 0.01f ? Quaternion.LookRotation(frenteTrem.normalized) : paraBanco;
+        for (float t = 0f; t < 1f; t += Time.deltaTime / Mathf.Max(0.05f, tempoAteABeira))
+        {
+            player.position = Vector3.Lerp(inicio, banco, Mathf.SmoothStep(0f, 1f, t));
+            player.rotation = Quaternion.Slerp(deBanco, t < 0.7f ? paraBanco : sentado, Mathf.Clamp01(t < 0.7f ? t * 3f : (t - 0.7f) / 0.3f));
+            yield return null;
+        }
+        player.rotation = sentado;
+
+        if (characterController != null) characterController.enabled = true;
+        if (fpc != null) fpc.enabled = true;
+        Subindo = false;
+        subidaFeita = true;
+        EnterTrain();
+    }
+
+    /// <summary>Caminho de subida: o pé da porta do lado do trem em que o Cândido está, e a beira da cabine.</summary>
+    bool CaminhoDeSubida(Vector3 de, out Vector3 chao, out Vector3 beira, out Vector3 paraDentro)
+    {
+        chao = beira = paraDentro = Vector3.zero;
+        var ti = GetComponent<TremInteragivel>();
+        if (ti == null || ti.Porta == null) return false;
+        Vector3 porta = transform.InverseTransformPoint(ti.Porta.transform.position);
+        float lado = Mathf.Abs(porta.z);
+        float metro = 1f / Mathf.Max(1e-6f, transform.lossyScale.x);
+        Vector3 banco = transform.InverseTransformPoint(trainSeat.TransformPoint(seatOffset));
+        float preferido = transform.InverseTransformPoint(de).z >= 0f ? 1f : -1f;
+        foreach (float s in new[] { preferido, -preferido })
+        {
+            Vector3 f = transform.TransformDirection(new Vector3(0f, 0f, s)); f.y = 0f; f.Normalize();
+            Vector3 c = transform.TransformPoint(new Vector3(porta.x, banco.y, s * lado)) + f * 0.9f;
+            if (!Chao(c, out float y)) continue;
+            c.y = y;
+            if (Ocupado(c)) continue;
+            chao = c;
+            beira = transform.TransformPoint(new Vector3(porta.x, banco.y, s * (lado - 0.35f * metro)));
+            paraDentro = -f;
+            return true;
+        }
+        return false;
     }
 
     // =========================================================
