@@ -37,6 +37,19 @@ public class Jornal : Interagivel
         return melhor;
     }
 
+    /// <summary>Onde fica (para a dica do objetivo quando não está numa casa).</summary>
+    public string Lugar { get; set; } = "por aí";
+
+    /// <summary>Monta um documento criado em tempo de jogo (páginas extras).</summary>
+    public void Configurar(string nome, string dataTexto, string titulo, string texto, string marca, string fala)
+    {
+        nomeJornal = nome; data = dataTexto; manchete = titulo; corpo = texto; flag = marca; falaDepois = fala;
+        acao = "LER";
+    }
+
+    /// <summary>A linha de data/subtítulo (ex.: "George Stephenson — página 3 de 13").</summary>
+    public string Data { get => data; set => data = value; }
+
     public override void Interagir()
     {
         bool primeiraVez = !GameFlags.Has(flag);

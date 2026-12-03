@@ -75,7 +75,7 @@ public class ViagemStephenson : MonoBehaviour
             if (!GameFlags.Has(FlagTodas))
             {
                 GameFlags.Set(FlagTodas);
-                Narrador.Falar("Nove páginas. A vida de um homem que ligou cidades com trilhos. Eu só preciso chegar no fim de um.");
+                Narrador.Falar("Todas as páginas. A vida de um homem que ligou cidades com trilhos. Eu só preciso chegar no fim de um.");
                 if (PlayerStats.Instance != null) PlayerStats.Instance.Acalmar(15f);
             }
         }
@@ -86,7 +86,7 @@ public class ViagemStephenson : MonoBehaviour
             float dist = 0f;
             var pag = jog != null ? Jornal.PaginaMaisPerto(jog.transform.position, out dist) : null;
             var casa = pag != null ? pag.GetComponentInParent<Estrutura>() : null;
-            string onde = pag == null ? "(estão nas casas)" : $"\npágina mais perto: {(casa != null ? casa.name : "por aí")}, {Mathf.RoundToInt(dist / 10f) * 10} m   [M] mapa";
+            string onde = pag == null ? "(estão nas casas)" : $"\npágina mais perto: {(casa != null ? casa.name : pag.Lugar)}, {Mathf.RoundToInt(dist / 10f) * 10} m   [M] mapa";
             Objetivos.Detalhe(FlagObjetivo, $"páginas lidas: {lidas}/{Stephenson.TotalPaginas}   {onde}");
         }
     }

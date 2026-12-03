@@ -5,10 +5,10 @@
 /// </summary>
 public static class Stephenson
 {
-    public const int TotalPaginas = 9;
+    public const int TotalPaginas = 13;
     public const string Almanaque = "Almanaque Ferroviário";
 
-    /// <summary>Marca de "já leu" da página n (1 a 9). A página 1 é a que fica na casa do começo (Dom).</summary>
+    /// <summary>Marca de "já leu" da página n (1 a 13). A página 1 é a que fica na casa do começo (Dom).</summary>
     public static string Flag(int n) => "mundo.doc.stephenson" + n;
 
     public struct Pagina { public string manchete, corpo, fala; }
@@ -71,6 +71,42 @@ public static class Stephenson
             corpo = "A distância entre os trilhos que Stephenson usou em Killingworth — 4 pés e 8 polegadas e meia, ou 1.435 mm — veio dos vagões de carvão da região. Ele usou a mesma medida em todas as suas ferrovias.\n\n" +
                     "Em 1846, a Inglaterra fez dela a bitola oficial. Hoje mais da metade das ferrovias do mundo usa a mesma medida. George Stephenson morreu em 12 de agosto de 1848, em Chesterfield. Ficou conhecido como o pai das ferrovias.",
             fala = "Um metro, quarenta e três e meio. Esses trilhos aqui seguem a régua dele até hoje.",
+        },
+    };
+
+    /// <summary>
+    /// Páginas 10 a 13: soltas nos acampamentos dos vagões tombados e no vagão do trem (PaginasExtras).
+    /// Índice 0 = página 10.
+    /// </summary>
+    public static readonly Pagina[] PaginasExtras =
+    {
+        new Pagina
+        {
+            manchete = "Robert, o filho",
+            corpo = "Robert Stephenson nasceu em 1803. George, que aprendeu a ler tarde, pagou a melhor escola que pôde para o filho — e à noite os dois estudavam juntos: o menino ensinava ao pai o que tinha aprendido no dia.\n\n" +
+                    "Em 1823, pai e filho abriram em Newcastle a Robert Stephenson and Company, a primeira fábrica do mundo feita só para construir locomotivas. Foi de lá que saíram a Locomotion e a Rocket.",
+            fala = "O filho ensinava o pai a ler. Quem será que me ensinaria alguma coisa agora?",
+        },
+        new Pagina
+        {
+            manchete = "15 de setembro de 1830",
+            corpo = "No dia da inauguração da linha Liverpool–Manchester, o deputado William Huskisson desceu do trem numa parada para cumprimentar o Duque de Wellington. Não percebeu a Rocket vindo pela outra linha e foi atropelado.\n\n" +
+                    "O próprio George Stephenson levou o ferido na locomotiva Northumbrian, a toda velocidade, até a cidade de Eccles. Não adiantou: Huskisson morreu naquela noite. A ferrovia que encurtava as distâncias também mostrou, no primeiro dia, o seu perigo.",
+            fala = "Desceu do trem um minuto e não voltou. Eu nunca desço sem olhar dos dois lados.",
+        },
+        new Pagina
+        {
+            manchete = "Os engenheiros mecânicos",
+            corpo = "Em 1847, um grupo de engenheiros se reuniu em Birmingham e fundou a Instituição dos Engenheiros Mecânicos. O primeiro presidente foi George Stephenson — o homem que tinha começado cuidando de uma bomba d'água numa mina.\n\n" +
+                    "Ele nunca deixou de se ver como um operário. Dizia aos jovens que o trabalho e a perseverança valiam mais do que qualquer diploma.",
+            fala = "Começou numa bomba d'água. Terminou ensinando engenheiro. Ainda dá tempo pra muita coisa.",
+        },
+        new Pagina
+        {
+            manchete = "Tapton House",
+            corpo = "Nos últimos anos, Stephenson foi morar em Tapton House, perto de Chesterfield. Trocou as locomotivas pelas estufas: cultivava abacaxis, uvas e melões, e dizem que inventou um tubo de vidro para os pepinos crescerem retos.\n\n" +
+                    "Morreu ali em 12 de agosto de 1848, aos 67 anos. Na época, as ferrovias inglesas que ele ajudou a começar já somavam milhares de quilômetros.",
+            fala = "Depois de tudo, foi plantar abacaxi. Se eu chegar inteiro, quero uma horta. Só isso.",
         },
     };
 
