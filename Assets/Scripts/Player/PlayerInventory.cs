@@ -26,7 +26,7 @@ public class PlayerInventory : MonoBehaviour
     // Mochila: sem ela, so cabe o que vai nos bolsos (peso em kg, ver Itens)
     public const string FlagMochila = "jogador.mochila";
     [Header("Peso")]
-    [SerializeField] private float capacidadeBolsos = 4f;
+    [SerializeField] private float capacidadeBolsos = 8f;
     [SerializeField] private float capacidadeMochila = 18f;
     public bool TemMochila => GameFlags.Has(FlagMochila);
     public float Capacidade => TemMochila ? capacidadeMochila : capacidadeBolsos;
@@ -42,16 +42,22 @@ public class PlayerInventory : MonoBehaviour
     /// <summary>Avisado quando algo nao coube (id do item).</summary>
     public static event Action<string> NaoCoube;
 
-    // Grade da mochila: o que limita é o espaço (cada item ocupa células), o peso fica só de informação
-    public const int BolsosLargura = 4, BolsosAltura = 2, MochilaLargura = 8, MochilaAltura = 6;
+    // Grades (estilo Project Zomboid): o inventário do Cândido (bolsos, mãos, cinto) sempre e a mochila
+    // quando ele tem uma. O que limita é o espaço; o peso aparece em cada contêiner só como informação.
+    public const int BolsosLargura = 7, BolsosAltura = 2, MochilaLargura = 8, MochilaAltura = 6;
+    public const int CaixaBolsos = 0, CaixaMochila = 1;
     private GradeDaMochila grade;
     public GradeDaMochila Grade
     {
         get
         {
-            if (grade == null) grade = new GradeDaMochila(TemMochila ? MochilaLargura : BolsosLargura, TemMochila ? MochilaAltura : BolsosAltura);
-            if (TemMochila) grade.Redimensionar(MochilaLargura, MochilaAltura);
-            else grade.Redimensionar(BolsosLargura, BolsosAltura);
+            if (grade == null)
+            {
+                grade = new GradeDaMochila();
+                grade.Adicionar("Inventário do Cândido", BolsosLargura, BolsosAltura, capacidadeBolsos);
+                grade.Adicionar("Mochila", MochilaLargura, MochilaAltura, capacidadeMochila);
+            }
+            grade.Configurar(CaixaMochila, MochilaLargura, MochilaAltura, TemMochila);
             return grade;
         }
     }

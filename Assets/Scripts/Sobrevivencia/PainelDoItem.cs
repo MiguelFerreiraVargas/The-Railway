@@ -58,6 +58,7 @@ public class PainelDoItem : MonoBehaviour
             Vector2 m = MouseTeste ?? (UnityEngine.InputSystem.Mouse.current != null ? UnityEngine.InputSystem.Mouse.current.position.ReadValue() : new Vector2(-1f, -1f));
             if (m.x < 0f || m.y < 0f || m.x > Screen.width || m.y > Screen.height) return null;
             ray = cam.ScreenPointToRay(m);
+            if (modo != null) return PlayerInteractor.Apontado(ray, modo.transform, alcanceMouse, out _) as ItemColetavel;
         }
         else ray = new Ray(cam.transform.position, cam.transform.forward);
 
