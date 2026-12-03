@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using System.Reflection;
 using System.Text;
 using StarterAssets;
@@ -57,7 +58,7 @@ public static class TremTest
     {
         if (inicio >= 0) return;
         inicio = EditorApplication.timeSinceStartup;
-        etapa = 0; falhas = 0; marca = 0f;
+        etapa = 0; falhas = 0; marca = 0f; fotoSubida = 0;
         log.Clear();
         log.AppendLine($"tremtest iniciado ({DateTime.Now:HH:mm:ss})");
         EditorApplication.update += Tick;
@@ -226,7 +227,11 @@ public static class TremTest
                 break;
 
             case 11:
-                if (t - marca < 1.5f) break;
+                // a subida agora é animada: anda até a porta, sobe e vai até o banco
+                if (trem.Subindo && fotoSubida == 0 && t - marca > 0.9f) { CamTest.Foto("tremtest_5b_subindo"); fotoSubida = 1; }
+                if (trem.Subindo && fotoSubida == 1 && t - marca > 2.2f) { CamTest.Foto("tremtest_5c_subindo"); fotoSubida = 2; }
+                if (!trem.IsInsideTrain) { if (t - marca > 15f) { Check(false, "subiu no trem (animação)"); Fim(); } break; }
+                Check(true, $"subiu no trem com animação em {t - marca:0.0} s");
                 {
                     var tv = UnityEngine.Object.FindFirstObjectByType<TrainCameraView>();
                     typeof(TrainCameraView).GetField("alternada", BindingFlags.NonPublic | BindingFlags.Instance).SetValue(tv, true);
@@ -288,7 +293,7 @@ public static class TremTest
                 break;
 
             case 17:
-                if (t - marca < 1.5f) break;
+                if (!trem.IsInsideTrain && t - marca < 15f) break;
                 Check(trem.IsInsideTrain, "subiu de novo");
                 trem.ToggleTrain();
                 etapa++; marca = t;
@@ -309,13 +314,69 @@ public static class TremTest
                 if (t - marca < 0.8f) break;
                 CamTest.Foto("tremtest_8_outro_lado");
                 UnityEngine.Object.FindFirstObjectByType<CameraIsometrica>().giro = giroAntes;
+                {
+                    // a cama do vagão: tem colisão e dá para dormir
+                    cama = UnityEngine.Object.FindFirstObjectByType<CamaDoTrem>();
+                    Check(cama != null, "cama do trem montada");
+                    if (cama == null) { Fim(); break; }
+                    var cols = cama.GetComponentsInChildren<Collider>();
+                    Check(cols.Length >= 2, $"cama do trem com colisão ({cols.Length} colisores)");
+                    Vector3 centro = cama.GetComponentsInChildren<Renderer>().Select(r => r.bounds).Aggregate((a, b) => { a.Encapsulate(b); return a; }).center;
+                    // do lado do vagão, na direção da barraca
+                    Vector3 pe = fpc.transform.position;
+                    var ter = Terrain.activeTerrain;
+                    Vector3 lat = trem.transform.forward * (trem.LadoDaUltimaDescida != 0f ? trem.LadoDaUltimaDescida : 1f);
+                    for (float d = 1.2f; d < 4f; d += 0.15f)
+                    {
+                        Vector3 q = centro + lat * d;
+                        q.y = ter.SampleHeight(q) + ter.transform.position.y + 0.05f;
+                        if (Physics.CheckCapsule(q + Vector3.up * 0.4f, q + Vector3.up * 1.6f, 0.3f, ~0, QueryTriggerInteraction.Ignore)) continue;
+                        pe = q; break;
+                    }
+                    CamTest.Teleportar(fpc, pe);
+                    UnityEngine.Object.FindFirstObjectByType<CameraIsometrica>().Recentrar();
+                    log.AppendLine($"  Cândido ao lado da cama a {Vector3.Distance(new Vector3(pe.x, 0, pe.z), new Vector3(centro.x, 0, centro.z)):0.0} m");
+                }
+                etapa++; marca = t;
+                break;
+
+            case 20:
+                if (t - marca < 1.3f) break;
+                {
+                    Vector3 c = cama.GetComponentsInChildren<Collider>().First().bounds.center;
+                    Vector3 tela = Camera.main.WorldToScreenPoint(c);
+                    PainelDoItem.MouseTeste = new Vector2(tela.x, tela.y);
+                    if (t - marca < 1.6f) break;
+                    Check(PlayerInteractor.Atual == cama, $"mouse na cama: DORMIR ({Alvo()})");
+                    CamTest.Foto("tremtest_9_cama");
+                    PainelDoItem.MouseTeste = null;
+                    var st = PlayerStats.Instance;
+                    st.vida.atual = 50f; st.sanidade.atual = 40f; vidaAntes = 50f;
+                    cama.Interagir();
+                    Check(CamaDoTrem.Dormindo, "começou a dormir");
+                }
+                etapa++; marca = t;
+                break;
+
+            case 21:
+                if (t - marca > 2.2f && fotoSubida < 3) { CamTest.Foto("tremtest_10_dormindo"); fotoSubida = 3; }
+                if (CamaDoTrem.Dormindo) { if (t - marca > 15f) { Check(false, "acordou"); Fim(); } break; }
+                {
+                    var st = PlayerStats.Instance;
+                    Check(st.vida.atual > vidaAntes && st.sanidade.atual > 40f, $"dormir recupera (vida {vidaAntes:0} -> {st.vida.atual:0}, sanidade 40 -> {st.sanidade.atual:0})");
+                    Check(fpc.enabled, "acordou e o controle voltou");
+                    cama.Interagir();
+                    Check(!CamaDoTrem.Dormindo, "logo depois: sem sono");
+                }
                 Fim();
                 break;
         }
     }
 
     private static GameObject camera, luzFoto;
-    private static float giroAntes;
+    private static float giroAntes, vidaAntes;
+    private static int fotoSubida;
+    private static CamaDoTrem cama;
 
     private static void Fim()
     {
