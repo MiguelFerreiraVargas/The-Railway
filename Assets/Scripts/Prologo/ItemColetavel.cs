@@ -22,6 +22,12 @@ public class ItemColetavel : Interagivel
         itemId = id; quantidade = qtd; acao = textoAcao; flag = ""; fala = "";
     }
 
+    /// <summary>Configura em tempo de jogo um item do mundo (com marca de save e fala ao pegar).</summary>
+    public void Configurar(string id, int qtd, string textoAcao, string marca, string falaAoPegar)
+    {
+        itemId = id; quantidade = qtd; acao = textoAcao; flag = marca ?? ""; fala = falaAoPegar ?? "";
+    }
+
     public string ItemId => itemId;
     public int Quantidade => quantidade;
 

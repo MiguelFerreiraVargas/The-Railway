@@ -39,7 +39,11 @@ public static class Itens
         Add("carvao", "Pedra de carvão", 0f, Tipo.Material, "Vai na mão até o tênder.", 0, 0, 99);
         Add("lanterna", "Lanterna", 0.4f, Tipo.Outro, "Na mão direita. [L] liga e desliga.", 2, 1, 1);
         Add("pilha", "Pilha", 0.05f, Tipo.Outro, "Recarrega a lanterna.", 1, 1, 4);
+        Add("mascara", "Máscara de gás", 0.6f, Tipo.Outro, "Filtra o ar perto das flores violeta. Use para vestir.", 2, 2, 1);
+        Add("mochila", "Mochila", 0.8f, Tipo.Outro, "Vai nas costas: abre uma grade grande.", 0, 0, 1);
     }
+
+    public static IEnumerable<Info> Todos => todos.Values;
 
     private static void Add(string id, string nome, float peso, Tipo tipo, string descricao, int largura, int altura, int pilha)
         => todos[id] = new Info { id = id, nome = nome, peso = peso, tipo = tipo, descricao = descricao, largura = largura, altura = altura, pilha = pilha };

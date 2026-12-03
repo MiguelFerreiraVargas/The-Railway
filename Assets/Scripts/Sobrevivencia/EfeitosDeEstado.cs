@@ -9,7 +9,7 @@ public class EfeitosDeEstado : MonoBehaviour
 {
     public static EfeitosDeEstado Instance { get; private set; }
 
-    private Image borda, preto;
+    private Image borda, preto, violeta, visor;
     private float golpe;
     private float escuro;      // 0..1 alvo da tela preta (desmaio, final)
     private float escuroAtual;
@@ -29,6 +29,13 @@ public class EfeitosDeEstado : MonoBehaviour
         borda = Cheia("Borda", raiz.transform);
         borda.sprite = Vinheta();
         borda.color = Color.clear;
+        // flores violeta: a tela inteira escurece puxando para o violeta
+        violeta = Cheia("Violeta", raiz.transform);
+        violeta.color = Color.clear;
+        // máscara de gás vestida: a borda do visor
+        visor = Cheia("Visor", raiz.transform);
+        visor.sprite = Vinheta();
+        visor.color = Color.clear;
         preto = Cheia("Preto", raiz.transform);
         preto.color = new Color(0f, 0f, 0f, 0f);
     }
@@ -75,6 +82,18 @@ public class EfeitosDeEstado : MonoBehaviour
             if (s.vida.Fracao < 0.3f) { cor = Color.Lerp(cor, new Color(0.5f, 0f, 0f, 0.6f), (0.3f - s.vida.Fracao) / 0.3f * pulso); }
         }
         if (golpe > 0f) cor = Color.Lerp(cor, new Color(0.75f, 0.02f, 0.02f, 0.9f), golpe);
+
+        // intoxicado pelas flores: borda violeta fechando e a tela toda escurecendo, pulsando com a respiração
+        float tox = VirusVioleta.Intoxicacao;
+        if (tox > 0f)
+        {
+            float resp = 0.75f + 0.25f * Mathf.Sin(Time.unscaledTime * (2.2f + tox * 3f));
+            var v = new Color(0.22f, 0.02f, 0.32f, Mathf.Clamp01(tox * 1.2f) * resp);
+            cor = Color.Lerp(cor, v, v.a);
+            cor.a = Mathf.Max(cor.a, v.a);
+        }
+        violeta.color = new Color(0.06f, 0f, 0.1f, Mathf.Clamp01(tox * 0.78f));
+        visor.color = MascaraDeGas.Vestida ? new Color(0.02f, 0.02f, 0.02f, 0.92f) : Color.clear;
         borda.color = cor;
 
         escuroAtual = Mathf.MoveTowards(escuroAtual, escuro, dt * velEscuro);
