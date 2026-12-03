@@ -58,6 +58,7 @@ public static class CamTest
         inicio = EditorApplication.timeSinceStartup;
         etapa = 0; falhas = 0; marca = 0f;
         log.Clear();
+        CameraIsometrica.SemOlharAdiante = true;
         log.AppendLine($"camtest iniciado ({DateTime.Now:HH:mm:ss})");
         EditorApplication.update += Tick;
     }
