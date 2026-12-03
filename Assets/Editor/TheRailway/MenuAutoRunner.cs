@@ -252,6 +252,65 @@ public static class MenuAutoRunner
             return;
         }
 
+        if (command == "icones")
+        {
+            File.Delete(CommandFile);
+            var sbi = new StringBuilder();
+            try
+            {
+                // modelos que o jogo carrega por Resources (máscara no rosto e no chão)
+                if (AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Resources/Itens/Mascara de Gas.prefab") == null)
+                    sbi.AppendLine("cópia da máscara: " + AssetDatabase.CopyAsset(AssetsCalebe.PastaPrefabs + "/Mascara de Gas.prefab", "Assets/Resources/Itens/Mascara de Gas.prefab"));
+                IconesDosItens.Rodar(sbi); sbi.AppendLine("ok");
+            } catch (Exception e) { sbi.AppendLine("ERRO: " + e); }
+            File.WriteAllText("Temp/TheRailway/icones.txt", sbi.ToString());
+            return;
+        }
+
+        if (command == "virustest")
+        {
+            File.Delete(CommandFile);
+            VirusTest.Start();
+            return;
+        }
+
+        if (command == "pegartest")
+        {
+            File.Delete(CommandFile);
+            PegarTest.Start();
+            return;
+        }
+
+        if (command == "prologocasa")
+        {
+            File.Delete(CommandFile);
+            PrologoCasaTest.Start();
+            return;
+        }
+
+        if (command == "prologoiso")
+        {
+            File.Delete(CommandFile);
+            var pl = new StringBuilder();
+            try { PrologoIso.Converter(pl); } catch (Exception e) { pl.AppendLine("ERRO: " + e); }
+            File.WriteAllText("Temp/TheRailway/prologoiso.txt", pl.ToString());
+            return;
+        }
+
+        if (command == "diagtrem")
+        {
+            File.Delete(CommandFile);
+            try { DiagCasas.Trem(); } catch (Exception e) { File.WriteAllText("Temp/TheRailway/diagtrem.txt", "ERRO: " + e); }
+            return;
+        }
+
+        if (command == "diagcasas")
+        {
+            File.Delete(CommandFile);
+            try { DiagCasas.Rodar(); } catch (Exception e) { File.WriteAllText("Temp/TheRailway/diagcasas.txt", "ERRO: " + e); }
+            return;
+        }
+
         if (command == "paginas")
         {
             File.Delete(CommandFile);
@@ -380,6 +439,13 @@ public static class MenuAutoRunner
         {
             File.Delete(CommandFile);
             MusicaTest.Start();
+            return;
+        }
+
+        if (command == "mapatest")
+        {
+            File.Delete(CommandFile);
+            MapaTest.Start();
             return;
         }
 
