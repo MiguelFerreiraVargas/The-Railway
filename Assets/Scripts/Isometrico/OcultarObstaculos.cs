@@ -62,8 +62,18 @@ public class OcultarObstaculos : MonoBehaviour
             float pisoTopo = piso != null ? piso.bounds.max.y : alvo.position.y;
             if (casaAtual.PisoAtual != null && casaAtual.PisoAtual.bounds.size.y < 0.6f) pisoTopo = Mathf.Max(pisoTopo, casaAtual.PisoAtual.bounds.max.y);
             if (cacheCasa != casaAtual) { cacheCasa = casaAtual; rendCasa = casaAtual.GetComponentsInChildren<Renderer>(); }
+            bool paredeInteiraSumiu = false;
             foreach (var r in rendCasa)
-                if (r != null && r.bounds.center.y > pisoTopo + alturaParede) agora.Add(r);
+                if (r != null && r.bounds.center.y > pisoTopo + alturaParede)
+                {
+                    agora.Add(r);
+                    if (r.sharedMaterial != null && r.sharedMaterial.name.StartsWith("Stena")) paredeInteiraSumiu = true;
+                }
+            // casa de modelo com as paredes numa malha só (Dom): sem a parede, as molduras de janela
+            // ficavam boiando no ar e tampando o Cândido; somem junto (as portas ficam)
+            if (paredeInteiraSumiu)
+                foreach (var r in rendCasa)
+                    if (r != null && r.sharedMaterial != null && (r.sharedMaterial.name.StartsWith("Okno") || r.sharedMaterial.name.StartsWith("Korob1"))) agora.Add(r);
 
             // paredes em pedaços (casa velha): some o pedaço que fica entre a câmera e o Cândido
             if (Camera.main != null)

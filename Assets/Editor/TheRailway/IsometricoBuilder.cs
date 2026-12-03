@@ -19,9 +19,17 @@ public static class IsometricoBuilder
     public static void Instalar(StringBuilder log)
     {
         var scene = EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
+        if (!InstalarNa(scene, log)) return;
+        EditorSceneManager.MarkSceneDirty(scene);
+        EditorSceneManager.SaveScene(scene);
+        log.AppendLine("cena salva: " + ScenePath);
+    }
 
+    /// <summary>Monta a isométrica na cena aberta (sem salvar). Também usada pelo prólogo.</summary>
+    public static bool InstalarNa(UnityEngine.SceneManagement.Scene scene, StringBuilder log)
+    {
         var fpc = Object.FindFirstObjectByType<FirstPersonController>();
-        if (fpc == null) { log.AppendLine("ERRO: FirstPersonController não encontrado"); return; }
+        if (fpc == null) { log.AppendLine("ERRO: FirstPersonController não encontrado"); return false; }
         var player = fpc.transform;
         log.AppendLine($"jogador: {player.name} em {player.position}");
 
@@ -144,15 +152,12 @@ public static class IsometricoBuilder
         for (int i = 0; i < soFp.Count; i++) arr.GetArrayElementAtIndex(i).objectReferenceValue = soFp[i];
         so.ApplyModifiedPropertiesWithoutUndo();
         BracosPrevia.DesligarCapsulaDebug(log);
-
-        EditorSceneManager.MarkSceneDirty(scene);
-        EditorSceneManager.SaveScene(scene);
-        log.AppendLine("cena salva: " + ScenePath);
+        return true;
     }
 
     private const string MaoPrefab = "Assets/Prefabs/ArmPrincipal.prefab";
 
-    private static void ConfigurarCasa(Transform casa, StringBuilder log)
+    public static void ConfigurarCasa(Transform casa, StringBuilder log)
     {
         int colisores = 0, portas = 0;
         Collider piso = null;

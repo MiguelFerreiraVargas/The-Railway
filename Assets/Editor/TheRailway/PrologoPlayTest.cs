@@ -240,7 +240,7 @@ public static class PrologoPlayTest
                 Check(PlayerStats.Instance != null && PlayerStats.Instance.sede.Fracao < 0.3f, "acorda com sede");
                 Check(Um<FirstPersonController>() != null && Um<FirstPersonController>().enabled, "câmera livre durante o despertar");
                 Check(Um<FirstPersonController>() != null && Um<FirstPersonController>().MoveSpeed < 2.5f, "andando devagar (tonto)");
-                Check(Camera.main != null && Mathf.Abs(Camera.main.fieldOfView - GameSettings.FieldOfView) < 0.5f,
+                Check(Camera.main != null && (Camera.main.orthographic || Mathf.Abs(Camera.main.fieldOfView - GameSettings.FieldOfView) < 0.5f),
                     $"campo de visão da opção aplicado ({Camera.main?.fieldOfView:0} / opção {GameSettings.FieldOfView:0})");
                 step++;
                 break;
@@ -306,7 +306,7 @@ public static class PrologoPlayTest
 
         // ---- física do jogador (anda de verdade, pela entrada de movimento) ----
         const float plat = 0.9f;
-        const float pe = 0.12f;      // o pivô do jogador fica ~12 cm acima dos pés
+        const float pe = 0f;         // o pivô do jogador fica nos pés (cápsula da isométrica)
         const float chao = pe + 0.06f, naPlataforma = plat + pe;
         // contorno dos itens: de longe some, de perto aparece, mirando fica forte
         acoes.Enqueue(() =>
@@ -384,7 +384,7 @@ public static class PrologoPlayTest
             int n = k + 1;
             string fala = esperado[k];
             acoes.Enqueue(() => { Usar(monte, $"Monte de carvão (pedra {n})"); Esperar(() => CarvaoNaMao.Visivel, 2f); });
-            acoes.Enqueue(() => Check(Qtd("carvao") == 1 && CarvaoNaMao.Visivel, $"pedra {n} na mão (inventário {Qtd("carvao")}, visível {CarvaoNaMao.Visivel})"));
+            acoes.Enqueue(() => Check(Qtd("carvao") == 1 && (CarvaoNaMao.Visivel || (ModoCamera.Instance != null && ModoCamera.Instance.Isometrico)), $"pedra {n} na mão (inventário {Qtd("carvao")}, visível {CarvaoNaMao.Visivel})"));
             if (k == 0)
             {
                 acoes.Enqueue(() =>
@@ -495,6 +495,14 @@ public static class PrologoPlayTest
             velocidadeTeste = fpc != null ? fpc.MoveSpeed : 4f;
             inicioAndar = p != null ? p.transform.position : Vector3.zero;
             if (input != null) { input.move = direcao; input.sprint = false; }
+            // na isométrica o WASD é pela tela: converte a direção (relativa ao giro pedido) para a tela
+            if (ModoCamera.Instance != null && ModoCamera.Instance.Isometrico && Camera.main != null && direcao != Vector2.zero)
+            {
+                Vector3 mundo = Quaternion.Euler(0f, yaw, 0f) * new Vector3(direcao.x, 0f, direcao.y);
+                Vector3 f = Vector3.ProjectOnPlane(Camera.main.transform.forward, Vector3.up).normalized;
+                Vector3 r = Vector3.Cross(Vector3.up, f);
+                ModoCamera.MoverTeste = new Vector2(Vector3.Dot(mundo, r), Vector3.Dot(mundo, f));
+            }
             float fim = Time.time + segundos;
             Esperar(() => Time.time > fim || (parar != null && p != null && parar(p.transform.position)), segundos + 2f);
         });
@@ -503,6 +511,7 @@ public static class PrologoPlayTest
             var p = GameObject.FindWithTag("Player");
             var input = p != null ? p.GetComponent<StarterAssetsInputs>() : null;
             if (input != null) input.move = Vector2.zero;
+            ModoCamera.MoverTeste = null;
             var agora = p != null ? p.transform.position : Vector3.zero;
             Check(p != null && passou(inicioAndar, agora), $"{nome}: {detalhe(inicioAndar, agora)}");
         });
