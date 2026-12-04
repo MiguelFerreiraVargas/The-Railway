@@ -530,6 +530,55 @@ public static class MenuAutoRunner
             return;
         }
 
+        if (command.StartsWith("girarprefab:"))
+        {
+            File.Delete(CommandFile);
+            var gl = new StringBuilder();
+            gl.AppendLine($"comando: {command}  ({DateTime.Now:HH:mm:ss})");
+            try
+            {
+                var ps = File.Exists(CommandFile) ? null : command.Substring(12).Split(':');
+                JogoArrumar.GirarPrefab(ps[0], ps[1][0], float.Parse(ps[2], System.Globalization.CultureInfo.InvariantCulture), gl);
+                gl.AppendLine("ok");
+            }
+            catch (Exception e) { gl.AppendLine("ERRO: " + e); Debug.LogException(e); }
+            WriteStatus(gl);
+            return;
+        }
+
+        if (command == "mobiliarcasas" || command == "mobiliarcasas:refazer")
+        {
+            File.Delete(CommandFile);
+            var ml = new StringBuilder();
+            ml.AppendLine($"comando: mobiliarcasas  ({DateTime.Now:HH:mm:ss})");
+            try { MobiliarCasas.Rodar(command.EndsWith("refazer"), ml); ml.AppendLine("ok"); }
+            catch (Exception e) { ml.AppendLine("ERRO: " + e); Debug.LogException(e); }
+            WriteStatus(ml);
+            return;
+        }
+
+        if (command.StartsWith("fatiarcasas"))
+        {
+            File.Delete(CommandFile);
+            var fl = new StringBuilder();
+            fl.AppendLine($"comando: {command}  ({DateTime.Now:HH:mm:ss})");
+            try { var ps = command.Split(':'); FatiarCasas.Rodar(ps.Length > 1 && ps[1] == "desfazer", ps.Length > 2 ? ps[2] : ps.Length > 1 && ps[1] != "desfazer" ? ps[1] : "", fl); fl.AppendLine("ok"); }
+            catch (Exception e) { fl.AppendLine("ERRO: " + e); Debug.LogException(e); }
+            WriteStatus(fl);
+            return;
+        }
+
+        if (command == "jogoarrumar")
+        {
+            File.Delete(CommandFile);
+            var jl = new StringBuilder();
+            jl.AppendLine($"comando: jogoarrumar  ({DateTime.Now:HH:mm:ss})");
+            try { JogoArrumar.Rodar(jl); jl.AppendLine("ok"); }
+            catch (Exception e) { jl.AppendLine("ERRO: " + e); Debug.LogException(e); }
+            WriteStatus(jl);
+            return;
+        }
+
         if (command == "otimizar" || command.StartsWith("otimizar:"))
         {
             File.Delete(CommandFile);
@@ -549,6 +598,41 @@ public static class MenuAutoRunner
             try { CandidoBuilder.Montar(clog); clog.AppendLine("ok"); }
             catch (Exception e) { clog.AppendLine("ERRO: " + e); Debug.LogException(e); }
             WriteStatus(clog);
+            return;
+        }
+
+        if (command == "portatest" || command.StartsWith("portatest:"))
+        {
+            File.Delete(CommandFile);
+            PortaTest.Start(command.Contains(":") ? command.Substring(command.IndexOf(':') + 1) : "");
+            return;
+        }
+
+        if (command == "gestotest")
+        {
+            File.Delete(CommandFile);
+            GestoTest.Start();
+            return;
+        }
+
+        if (command == "hudtest")
+        {
+            File.Delete(CommandFile);
+            HudTest.Start();
+            return;
+        }
+
+        if (command == "mascaratest")
+        {
+            File.Delete(CommandFile);
+            MascaraTest.Start();
+            return;
+        }
+
+        if (command == "viagemtest")
+        {
+            File.Delete(CommandFile);
+            ViagemTest.Start();
             return;
         }
 
@@ -1482,7 +1566,7 @@ public static class MenuAutoRunner
             log.AppendLine($"bounds centro {b.center:F2} tamanho {b.size:F2}");
             foreach (var t in go.GetComponentsInChildren<Transform>())
                 log.AppendLine($"  {t.name}: pos {t.position:F2} rot {t.eulerAngles:F0} escala {t.lossyScale:F2} cima {t.up:F2} frente {t.forward:F2} direita {t.right:F2}");
-            foreach (var r in rs) log.AppendLine($"  renderer {r.name} {r.GetType().Name} mat {(r.sharedMaterial != null ? r.sharedMaterial.name + "/" + r.sharedMaterial.shader.name : "null")}");
+            foreach (var r in rs) log.AppendLine($"  renderer {r.name} {r.GetType().Name} mat {(r.sharedMaterial != null ? r.sharedMaterial.name + "/" + r.sharedMaterial.shader.name : "null")} caixa {r.bounds.center:F2} tam {r.bounds.size:F2}");
 
             var luz = new GameObject("luz").AddComponent<Light>();
             luz.type = LightType.Directional; luz.transform.rotation = Quaternion.Euler(40f, 150f, 0f); luz.intensity = 1.5f;

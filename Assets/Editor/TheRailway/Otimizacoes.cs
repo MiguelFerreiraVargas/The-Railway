@@ -18,6 +18,9 @@ public static class Otimizacoes
     {
         if (arg == "cena") { Cena(log); return; }
         if (arg == "malhas") { Malhas(log); return; }
+        if (arg == "terreno") { Terreno(false, log); return; }
+        if (arg == "terreno:grama") { Terreno(true, log); return; }
+        if (arg == "terreno:antiga") { GramaAntiga(log); return; }
         if (arg == "lod" || arg == "lod:desligar") { Lod(arg == "lod", log); return; }
         bool ligar = arg != "desligar";
         var urp = AssetDatabase.LoadAssetAtPath<UniversalRenderPipelineAsset>("Assets/Settings/PC_RPAsset.asset");
@@ -64,6 +67,91 @@ public static class Otimizacoes
             var malhas = AssetDatabase.LoadAllAssetsAtPath(caminho).OfType<Mesh>().ToList();
             log.AppendLine($"  {caminho}: Mesh LOD {(ligar ? "ligado" : "desligado")}; níveis por malha: {string.Join(", ", malhas.Where(m => Tris(m) > 3000).Select(m => $"{m.name} {m.lodCount}"))}");
         }
+    }
+
+    private const string CaminhoTerreno = "Assets/New Terrain 3.asset";
+    private const string TexturaGrama = "Assets/CalebeAssets3D/grass.png";
+    private const string CamadaGrama = "Assets/CalebeAssets3D/Grama.terrainlayer"; // vira "Grama A/B/C"
+
+    // mostra as camadas do terreno; com "aplicar", a grama (CalebeAssets3D/grass.png) vira a camada de base
+    private static void Terreno(bool aplicar, StringBuilder log)
+    {
+        var td = AssetDatabase.LoadAssetAtPath<TerrainData>(CaminhoTerreno);
+        if (td == null) { log.AppendLine("ERRO: terreno não encontrado"); return; }
+        var camadas = td.terrainLayers;
+        log.AppendLine($"  terreno {td.size}, alphamap {td.alphamapResolution}, {camadas.Length} camadas:");
+        var mapa = td.GetAlphamaps(0, 0, td.alphamapWidth, td.alphamapHeight);
+        for (int i = 0; i < camadas.Length; i++)
+        {
+            double soma = 0; int n = 0;
+            for (int y = 0; y < td.alphamapHeight; y += 4) for (int x = 0; x < td.alphamapWidth; x += 4) { soma += mapa[y, x, i]; n++; }
+            var c = camadas[i];
+            log.AppendLine($"    {i}: {c?.name} textura {c?.diffuseTexture?.name} ({AssetDatabase.GetAssetPath(c?.diffuseTexture)}) azulejo {c?.tileSize} cobre {soma / n * 100:0}% do mapa");
+        }
+        if (!aplicar) return;
+
+        // a textura: pixelada (PSX), repetindo
+        var imp = AssetImporter.GetAtPath(TexturaGrama) as TextureImporter;
+        if (imp == null) { log.AppendLine("ERRO: " + TexturaGrama + " não encontrada"); return; }
+        imp.filterMode = FilterMode.Point; imp.wrapMode = TextureWrapMode.Repeat; imp.mipmapEnabled = true; imp.maxTextureSize = 512;
+        imp.SaveAndReimport();
+        var tex = AssetDatabase.LoadAssetAtPath<Texture2D>(TexturaGrama);
+
+        // as camadas de grama antigas (grass_*) viram a grama nova, cada uma com tamanho e tom um pouco
+        // diferentes (assim o chão não fica com cara de azulejo repetido); terra e pedra ficam como estão
+        var variacoes = new[] { (5f, new Color(1f, 1f, 1f)), (7.3f, new Color(0.82f, 0.9f, 0.8f)), (3.6f, new Color(0.92f, 0.9f, 0.72f)) };
+        int v = 0;
+        for (int i = 0; i < camadas.Length; i++)
+        {
+            var c = camadas[i];
+            bool eraGrama = c != null && c.diffuseTexture != null && (c.diffuseTexture.name.StartsWith("grass_") || c.diffuseTexture == tex);
+            if (!eraGrama) continue;
+            string caminho = CamadaGrama.Replace(".terrainlayer", $" {(char)('A' + v)}.terrainlayer");
+            var grama = AssetDatabase.LoadAssetAtPath<TerrainLayer>(caminho);
+            if (grama == null) { grama = new TerrainLayer(); AssetDatabase.CreateAsset(grama, caminho); }
+            var (tam, tom) = variacoes[v % variacoes.Length];
+            grama.diffuseTexture = tex;
+            grama.tileSize = new Vector2(tam, tam);
+            grama.diffuseRemapMax = new Vector4(tom.r, tom.g, tom.b, 1f);
+            grama.smoothness = 0f; grama.metallic = 0f;
+            EditorUtility.SetDirty(grama);
+            log.AppendLine($"  camada {i} ({c.name}, {c.diffuseTexture.name}) -> {System.IO.Path.GetFileNameWithoutExtension(caminho)} (azulejo {tam} m)");
+            camadas[i] = grama;
+            v++;
+        }
+        td.terrainLayers = camadas;
+        EditorUtility.SetDirty(td);
+        AssetDatabase.SaveAssets();
+        log.AppendLine("  terreno salvo com a grama");
+    }
+
+    // volta as camadas de grama antigas (grass_1, grass_9, grass_2) no lugar das "Grama A/B/C" e apaga as novas
+    private static void GramaAntiga(StringBuilder log)
+    {
+        var td = AssetDatabase.LoadAssetAtPath<TerrainData>(CaminhoTerreno);
+        if (td == null) { log.AppendLine("ERRO: terreno não encontrado"); return; }
+        var antigas = AssetDatabase.FindAssets("t:TerrainLayer").Select(g => AssetDatabase.LoadAssetAtPath<TerrainLayer>(AssetDatabase.GUIDToAssetPath(g)))
+            .Where(l => l != null && l.diffuseTexture != null).ToDictionary(l => l.name, l => l);
+        var nomes = new[] { "NewLayer 8", "NewLayer 9", "NewLayer 10" };
+        var camadas = td.terrainLayers;
+        int v = 0;
+        for (int i = 0; i < camadas.Length && v < nomes.Length; i++)
+        {
+            if (camadas[i] == null || !camadas[i].name.StartsWith("Grama")) continue;
+            if (!antigas.TryGetValue(nomes[v], out var antiga)) { log.AppendLine($"  AVISO: camada {nomes[v]} não encontrada"); v++; continue; }
+            log.AppendLine($"  camada {i}: {camadas[i].name} -> {antiga.name} ({antiga.diffuseTexture.name})");
+            camadas[i] = antiga;
+            v++;
+        }
+        td.terrainLayers = camadas;
+        EditorUtility.SetDirty(td);
+        AssetDatabase.SaveAssets();
+        foreach (var c in new[] { "A", "B", "C" })
+        {
+            string caminho = CamadaGrama.Replace(".terrainlayer", $" {c}.terrainlayer");
+            if (AssetDatabase.LoadAssetAtPath<TerrainLayer>(caminho) != null) { AssetDatabase.DeleteAsset(caminho); log.AppendLine("  apagada: " + caminho); }
+        }
+        log.AppendLine("  terreno com a grama antiga de novo");
     }
 
     // lista as malhas pesadas das cenas (em edição, antes do lote estático), com o arquivo de origem
