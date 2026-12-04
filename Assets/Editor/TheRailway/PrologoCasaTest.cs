@@ -105,8 +105,8 @@ public static class PrologoCasaTest
                     foreach (var p in casa.GetComponentsInChildren<PortaAutomatica>())
                         log.AppendLine($"  porta {p.name}: {p.GetComponent<Renderer>().bounds.size:F2} em {p.GetComponent<Renderer>().bounds.center:F1}");
                     Planta(casa.transform, b);
-                    chave = UnityEngine.Object.FindObjectsByType<ItemColetavel>(FindObjectsSortMode.None).FirstOrDefault(i => i.ItemId == "chave_escritorio");
-                    Check(chave != null, "chave do escritório existe");
+                    chave = UnityEngine.Object.FindObjectsByType<ItemColetavel>(FindObjectsSortMode.None).FirstOrDefault(i => i.ItemId == "alavanca");
+                    Check(chave != null, "a alavanca do regulador está na casa");
                     // a porta de fora mais perto da plataforma (a que fica mais longe do centro da casa e perto do jogador)
                     // a porta da frente: a que tem o chão de fora logo do lado
                     Vector3 fora = Vector3.zero;
@@ -157,7 +157,7 @@ public static class PrologoCasaTest
                         if (Physics.CheckCapsule(p + Vector3.up * 0.4f, p + Vector3.up * 1.6f, 0.3f, ~0, QueryTriggerInteraction.Ignore)) continue;
                         melhor = p;
                     }
-                    Check(!float.IsInfinity(melhor.x), "tem lugar para ficar perto da chave");
+                    Check(!float.IsInfinity(melhor.x), "tem lugar para ficar perto da alavanca");
                     if (float.IsInfinity(melhor.x)) { Fim(); break; }
                     CamTest.Teleportar(fpc, melhor);
                     cam.Recentrar();
@@ -173,10 +173,10 @@ public static class PrologoCasaTest
                     if (t - marca < 1.8f) break;
                     Check(Estrutura.AlgumaComJogador, "dentro da casa conta como dentro da estrutura");
                     var at = PlayerInteractor.Atual;
-                    Check(at == chave, $"mouse na chave: {(at != null ? at.name + " " + at.Texto : "nada")} (longe: {(PlayerInteractor.Longe != null ? PlayerInteractor.Longe.name : "-")})");
+                    Check(at == chave, $"mouse na alavanca: {(at != null ? at.name + " " + at.Texto : "nada")} (longe: {(PlayerInteractor.Longe != null ? PlayerInteractor.Longe.name : "-")})");
                     CamTest.Foto("prologocasa_2_dentro");
                     chave.Interagir();
-                    Check(PlayerInventory.Instance.GetQuantity("chave_escritorio") == 1, "pegou a chave");
+                    Check(PlayerInventory.Instance.GetQuantity("alavanca") == 1, "pegou a alavanca");
                     PainelDoItem.MouseTeste = null;
                 }
                 Fim();

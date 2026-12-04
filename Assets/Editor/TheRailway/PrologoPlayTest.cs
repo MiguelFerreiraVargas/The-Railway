@@ -436,11 +436,10 @@ public static class PrologoPlayTest
         acoes.Enqueue(() => Check(GameFlags.Has(Fornalha.FlagCarvao) && !CarvaoNaMao.Visivel && !monte.Disponivel, "carvão completo, mão vazia e monte encerrado"));
         acoes.Enqueue(() => { Usar(forn, "Fornalha sem fósforo"); Check(!GameFlags.Has(Fornalha.FlagFogo), "sem fósforo não acende"); });
 
-        acoes.Enqueue(() => { log.AppendLine("== escritório =="); Usar(reg, "Regulador sem alavanca"); Check(!GameFlags.Has(Regulador.FlagAlavanca), "regulador sem alavanca"); });
-        acoes.Enqueue(() => { Usar(porta, "Porta trancada"); Check(GameFlags.Has("prologo.escritorio_trancado") && !GameFlags.Has("prologo.escritorio_aberto"), "porta trancada"); Esperar(() => Texto(Objetivos.Instance).Contains("chave"), 3f); });
-        acoes.Enqueue(() => Check(Texto(Objetivos.Instance).Contains("chave"), "pista: procurar a chave"));
-        acoes.Enqueue(() => { Usar(Item("chave_escritorio"), "Chave do escritório"); Usar(porta, "Porta"); Check(GameFlags.Has("prologo.escritorio_aberto"), "porta aberta"); float fim = Time.time + 1.5f; Esperar(() => Time.time > fim, 5f); });
-        acoes.Enqueue(() => { var f = Campo<Transform>(porta, "folha"); Check(f != null && Quaternion.Angle(f.localRotation, Quaternion.identity) > 80f, "folha da porta girou"); });
+        acoes.Enqueue(() => { log.AppendLine("== casa da estação (sem o escritório) =="); Usar(reg, "Regulador sem alavanca"); Check(!GameFlags.Has(Regulador.FlagAlavanca), "regulador sem alavanca"); });
+        acoes.Enqueue(() => Check(GameObject.Find("Escritorio da Estacao") == null, "o escritório vazio saiu do prólogo"));
+        acoes.Enqueue(() => Check(Texto(Objetivos.Instance).Contains("casa"), "pista da alavanca: a casa da estação"));
+        acoes.Enqueue(() => { var al = Item("alavanca"); Check(al != null && al.GetComponentInParent<Estrutura>() != null && al.GetComponentInParent<Estrutura>().name == "Casa da Estacao", $"a alavanca está na casa da estação ({(al != null && al.GetComponentInParent<Estrutura>() != null ? al.GetComponentInParent<Estrutura>().name : "-")})"); });
         foreach (var id in new[] { "alavanca", "fosforos", "soda", "lata_feijao", "agua" })
             acoes.Enqueue(() => { Usar(Item(id), "Item " + id); Check(Qtd(id) >= 1, "pegou " + id); });
 

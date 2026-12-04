@@ -86,8 +86,7 @@ public class PrologoController : MonoBehaviour
             Objetivos.Detalhe(Fornalha.FlagCarvao, $"na fornalha: {colocado}/{total}" + (naMao > 0 ? "   (uma pedra na mão)" : ""));
 
             Objetivos.Detalhe(Regulador.FlagAlavanca,
-                Tem("alavanca") ? "está comigo: encaixar no regulador" :
-                GameFlags.Has("prologo.escritorio_trancado") && !Tem("chave_escritorio") ? "o escritório está trancado: procurar a chave" : "");
+                Tem("alavanca") ? "está comigo: encaixar no regulador" : "o chefe da estação morava na casa ao lado da plataforma");
 
             Objetivos.Detalhe(Fornalha.FlagFogo, GameFlags.Has(Fornalha.FlagCarvao) && !Tem("fosforos") ? "preciso de fósforos" : "");
         }
