@@ -51,7 +51,7 @@ public static class FinalTest
             PlayerSettings.runInBackground = SessionState.GetBool(Key + ".bg", false);
             EditorApplication.update -= Tick;
             ChegadaBase.Momento = null;
-            ChegadaBase.Velocidade = 1f;
+            ChegadaBase.Velocidade = ChegadaBase.VelocidadePadrao;
             inicio = -1;
         }
     }
@@ -245,7 +245,7 @@ public static class FinalTest
         File.WriteAllText(Relatorio, log.ToString());
         EditorApplication.update -= Tick;
         ChegadaBase.Momento = null;
-        ChegadaBase.Velocidade = 1f;
+        ChegadaBase.Velocidade = ChegadaBase.VelocidadePadrao;
         SessionState.SetBool(Key, false);
         inicio = -1;
         if (EditorApplication.isPlaying) EditorApplication.ExitPlaymode();

@@ -26,7 +26,9 @@ public class ChegadaBase : Interagivel
     /// <summary>Só para testes: a cena chama isto em cada momento importante (nome do momento).</summary>
     public static System.Action<string> Momento;
     /// <summary>Só para testes: pula as esperas longas.</summary>
-    public static float Velocidade = 1f;
+    /// <summary>Ritmo normal da cena final (1 = o ritmo antigo, mais lento).</summary>
+    public const float VelocidadePadrao = 1.3f;
+    public static float Velocidade = VelocidadePadrao;
 
     private bool acabando;
     private TMP_Text legenda;
@@ -70,7 +72,8 @@ public class ChegadaBase : Interagivel
 
     private IEnumerator Final()
     {
-        // o Cândido para; o HUD some
+        // o Cândido para; o HUD some; a partir daqui o jogador só assiste
+        Cutscene.Entrar();
         var fpc = FindFirstObjectByType<FirstPersonController>();
         var inputs = FindFirstObjectByType<StarterAssetsInputs>();
         if (inputs != null) { inputs.move = Vector2.zero; inputs.look = Vector2.zero; }
@@ -341,7 +344,7 @@ public class ChegadaBase : Interagivel
     {
         legenda.text = frase;
         yield return Fade(legenda, 0f, 1f, 0.5f);
-        yield return Esperar(Mathf.Clamp(frase.Length * 0.07f, 2.6f, 4.5f));
+        yield return Esperar(Mathf.Clamp(frase.Length * 0.065f, 2.2f, 4f));
         yield return Fade(legenda, 1f, 0f, 0.5f);
     }
 

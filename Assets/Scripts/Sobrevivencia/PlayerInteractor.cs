@@ -48,7 +48,7 @@ public class PlayerInteractor : MonoBehaviour
         Atual = null;
         Longe = null;
         SobMouse = null;
-        bool bloqueado = PauseMenu.IsPaused || LoadingScreen.IsLoading || (PlayerStats.Instance != null && PlayerStats.Instance.Morto) || Leitura.Aberta;
+        bool bloqueado = Cutscene.Ativa || PauseMenu.IsPaused || LoadingScreen.IsLoading || (PlayerStats.Instance != null && PlayerStats.Instance.Morto) || Leitura.Aberta;
         var cam = Camera.main;
 
         var modo = ModoCamera.Instance;

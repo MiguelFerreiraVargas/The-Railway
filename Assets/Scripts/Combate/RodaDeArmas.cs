@@ -69,7 +69,7 @@ public class RodaDeArmas : MonoBehaviour
     }
 
     private bool Bloqueado() =>
-        PauseMenu.IsPaused || Leitura.Aberta || MapaDoMundo.Aberto || Desmaio.Ativo
+        Cutscene.Ativa || PauseMenu.IsPaused || Leitura.Aberta || MapaDoMundo.Aberto || Desmaio.Ativo
         || TremInteragivel.ComJogador != null || TrainCameraView.Ativa
         || (PlayerStats.Instance != null && PlayerStats.Instance.Morto);
 

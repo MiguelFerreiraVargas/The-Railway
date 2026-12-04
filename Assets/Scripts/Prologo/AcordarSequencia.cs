@@ -44,6 +44,7 @@ public class AcordarSequencia : MonoBehaviour
     private FirstPersonController fpc;
     private float inicioBalanco;
     private CorpoAnimado corpo;
+    private bool travouCena;
 
     // o que foi escrito na câmera no último quadro (para nunca acumular)
     private Transform cam;
@@ -56,7 +57,7 @@ public class AcordarSequencia : MonoBehaviour
         Tontura = pular ? 0f : 1f;
         if (olhos != null) olhos.alpha = pular ? 0f : 1f;
         if (volumeTontura != null) volumeTontura.weight = pular ? 0f : 1f;
-        if (!pular) { ModoCamera.Travado = true; Deitar(); }
+        if (!pular) { ModoCamera.Travado = true; Cutscene.Entrar(); travouCena = true; Deitar(); }
     }
 
     // o corpo começa deitado de costas no chão
@@ -134,6 +135,7 @@ public class AcordarSequencia : MonoBehaviour
         yield return Corpo(0.72f, 1f, tempoFicarDePe);
         StartCoroutine(Mao(0f, 0.9f));
         ModoCamera.Travado = false;
+        if (travouCena) { travouCena = false; Cutscene.Sair(); }
         GameFlags.Set(Flag);
         Narrador.Falar("Que sede... minha boca tá seca. Preciso achar água.");
 
@@ -209,6 +211,7 @@ public class AcordarSequencia : MonoBehaviour
         escreveu = false;
         Tontura = 0f;
         ModoCamera.Travado = false;
+        if (travouCena) { travouCena = false; Cutscene.Sair(); }
         if (corpo != null) { corpo.Levantar = 1f; corpo.MaoNaCabeca = 0f; corpo.Tonto = 0f; }
     }
 }

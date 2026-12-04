@@ -148,7 +148,7 @@ public class ModoCamera : MonoBehaviour
         bool sentado = false;
         foreach (var t in trens) if (t != null && t.IsInsideTrain) { sentado = true; break; }
 
-        if (cru.sqrMagnitude < 0.01f || fpc == null || !fpc.enabled || sentado || Travado)
+        if (cru.sqrMagnitude < 0.01f || fpc == null || !fpc.enabled || sentado || Travado || Cutscene.Ativa)
         {
             inputs.move = Vector2.zero;
             return;

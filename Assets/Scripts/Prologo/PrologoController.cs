@@ -120,6 +120,7 @@ public class PrologoController : MonoBehaviour
     private IEnumerator PartirRotina()
     {
         GameFlags.Set(FlagPartiu);
+        Cutscene.Entrar(); // o trem partindo: só assiste até a próxima cena carregar
         Narrador.Calar();
         Narrador.Falar("Segura firme, Cândido...");
 
