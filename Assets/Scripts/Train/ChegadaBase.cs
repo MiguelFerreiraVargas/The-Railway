@@ -11,7 +11,8 @@ using UnityEngine.UI;
 /// <summary>
 /// A base do rádio (coordenadas -132 432 -22), no fim da ferrovia. Quando o Cândido chega, não resta
 /// ninguém: os suprimentos acabaram, todos foram embora e o rádio parou quando a bateria acabou.
-/// No portão, E entra e começa a cena final: ele anda pela base vazia, sozinho.
+/// No portão, E entra e começa a cena final: ele anda pelo acampamento vazio (AcampamentoDaBase): a
+/// entrada, onde dormiam, a fogueira apagada e o rádio sem bateria, e fica sozinho.
 /// Tela preta, créditos subindo e volta para o menu.
 /// </summary>
 public class ChegadaBase : Interagivel
@@ -88,7 +89,8 @@ public class ChegadaBase : Interagivel
 
         // o Cândido já dentro do portão, olhando para a base
         Transform baseRaiz = transform.parent != null ? transform.parent : transform;
-        Vector3 dentro = Chao(transform.position - baseRaiz.forward * 4.5f);
+        var acamp = AcampamentoDaBase.Instance;
+        Vector3 dentro = Chao(transform.position - baseRaiz.forward * (acamp != null ? 2.2f : 4.5f));
         Vector3 olhar = -baseRaiz.forward;
         Transform jogador = fpc != null ? fpc.transform : null;
         if (jogador != null)
@@ -103,36 +105,76 @@ public class ChegadaBase : Interagivel
         var cam = camGo.AddComponent<Camera>();
         cam.depth = 100; cam.fieldOfView = 42f; cam.nearClipPlane = 0.1f; cam.farClipPlane = 400f;
         var lua = new GameObject("Luz do Final").AddComponent<Light>();
-        lua.type = LightType.Point; lua.range = 30f; lua.intensity = 6f; lua.color = new Color(0.55f, 0.62f, 0.85f);
-        lua.transform.position = dentro + Vector3.up * 9f - olhar * 2f;
+        lua.type = LightType.Point; lua.range = 34f; lua.intensity = 5f; lua.color = new Color(0.55f, 0.62f, 0.85f);
+        lua.transform.position = baseRaiz.position + Vector3.up * 10f;
+        // a lanterna do Cândido vai com ele, apontando para onde ele olha
         var lanterna = new GameObject("Lanterna do Final").AddComponent<Light>();
-        lanterna.type = LightType.Spot; lanterna.range = 16f; lanterna.spotAngle = 55f; lanterna.intensity = 12f;
+        lanterna.type = LightType.Spot; lanterna.range = 14f; lanterna.spotAngle = 55f; lanterna.intensity = 10f;
         lanterna.color = new Color(1f, 0.92f, 0.75f);
         lanterna.transform.SetPositionAndRotation(dentro + Vector3.up * 1.3f, Quaternion.LookRotation(olhar + Vector3.down * 0.25f));
+        if (jogador != null) StartCoroutine(SeguirLanterna(lanterna.transform, jogador));
 
-        // plano 1: por trás do ombro, a base vazia na frente
         Vector3 Ombro(float recuo, float altura) => dentro - olhar * recuo + Vector3.up * altura + Vector3.Cross(Vector3.up, olhar) * 0.6f;
-        cam.transform.SetPositionAndRotation(Ombro(3.2f, 2.1f), Quaternion.LookRotation((dentro + olhar * 6f + Vector3.up * 0.8f) - Ombro(3.2f, 2.1f)));
-        yield return Fade(preto, 1f, 0f, 1.6f);
-        Momento?.Invoke("base vazia");
-
-        var falas = new[]
+        if (acamp == null)
         {
-            "Não tem ninguém.",
-            "As barracas no chão. A fogueira apagada faz dias.",
-            "Os caixotes... vazios. Os suprimentos acabaram.",
-            "O rádio ficou chamando sozinho até a bateria acabar.",
-        };
-        float tempoFalas = 0f;
-        foreach (var f in falas) tempoFalas += Mathf.Clamp(f.Length * 0.07f, 2.6f, 4.5f) + 0.6f;
-        StartCoroutine(Mover(cam.transform, Ombro(3.2f, 2.1f), Ombro(2.2f, 1.8f), dentro + olhar * 6f + Vector3.up * 0.8f, tempoFalas));
-        foreach (var f in falas) yield return Legenda(f);
+            // (sem o acampamento montado: a cena antiga, parado no portão)
+            cam.transform.SetPositionAndRotation(Ombro(3.2f, 2.1f), Quaternion.LookRotation((dentro + olhar * 6f + Vector3.up * 0.8f) - Ombro(3.2f, 2.1f)));
+            yield return Fade(preto, 1f, 0f, 1.6f);
+            Momento?.Invoke("base vazia");
+            foreach (var f in new[] { "Não tem ninguém.", "As barracas no chão. A fogueira apagada faz dias.", "Os caixotes... vazios. Os suprimentos acabaram.", "O rádio ficou chamando sozinho até a bateria acabar." })
+                yield return Legenda(f);
+        }
+        else
+        {
+            // a caminhada: a entrada (o posto do vigia), onde dormiam, a fogueira, e por fim o rádio
+            Vector3 lado = Vector3.Cross(Vector3.up, baseRaiz.forward);
+            Vector3 Plano(Vector3 foco, float deLado, float recuo = 4.4f, float altura = 3.6f) => foco + baseRaiz.forward * recuo + Vector3.up * altura + lado * deLado;
+            Vector3 foco1 = acamp.Entrada + Vector3.up * 0.6f;
+            // de dentro da base, olhando de volta para o portão: o posto do vigia e o Cândido entrando
+            Vector3 cam1 = Plano(foco1, -2.4f, -4.8f, 3.4f);
+            cam.transform.SetPositionAndRotation(cam1, Quaternion.LookRotation(foco1 - cam1));
+            yield return Fade(preto, 1f, 0f, 1.6f);
+            Momento?.Invoke("base vazia");
+            if (jogador != null) yield return Andar(jogador, acamp.ParadaEntrada, acamp.Entrada);
+            yield return Legenda("Não tem ninguém.");
+            yield return Legenda("A cadeira do vigia, virada para o trilho. Ficavam esperando alguém chegar.");
+
+            // onde dormiam
+            Vector3 foco2 = acamp.Barraca + Vector3.up * 0.7f;
+            StartCoroutine(Mover(cam.transform, cam.transform.position, Plano(foco2, 2.8f, 4.6f, 3.4f), foco2, 3.4f));
+            if (jogador != null) yield return Andar(jogador, acamp.ParadaBarraca, acamp.Barraca);
+            Momento?.Invoke("barraca");
+            yield return Legenda("Uma barraca aberta. Um saco de dormir esquecido.");
+            yield return Legenda("Os outros levaram o que dava para carregar.");
+
+            // a fogueira
+            Vector3 foco3 = acamp.Fogueira + Vector3.up * 0.4f;
+            StartCoroutine(Mover(cam.transform, cam.transform.position, Plano(foco3, -3.0f, 4.2f, 3.2f), foco3, 3f));
+            if (jogador != null) yield return Andar(jogador, acamp.ParadaFogueira, acamp.Fogueira);
+            Momento?.Invoke("fogueira");
+            yield return Legenda("A fogueira apagada faz dias.");
+            yield return Legenda("Panela vazia. Umas canecas. Os suprimentos acabaram.");
+
+            // o rádio: o foco acende devagar e a luzinha da bateria apaga de vez
+            Vector3 foco4 = acamp.Radio;
+            StartCoroutine(Mover(cam.transform, cam.transform.position, foco4 + (acamp.ParadaRadio - foco4).normalized * 3.2f + lado * 1.6f + Vector3.up * 1.9f, foco4, 4f));
+            if (jogador != null) yield return Andar(jogador, acamp.ParadaRadio, acamp.Radio);
+            Momento?.Invoke("radio");
+            yield return Legenda("O rádio que chamava todo mundo...");
+            yield return acamp.ApagarRadio();
+            yield return Legenda("A bateria acabou. Chamou até o fim, para ninguém.");
+
+            // ele se vira para o acampamento vazio (as próximas cenas partem daqui)
+            dentro = jogador != null ? jogador.position : acamp.ParadaRadio;
+            olhar = Vector3.ProjectOnPlane(acamp.Fogueira - dentro, Vector3.up).normalized;
+            if (jogador != null) yield return Virar(jogador, olhar, 1.4f);
+        }
 
         // não resta ninguém: a câmera sobe devagar e mostra o Cândido sozinho no meio da base vazia
         Momento?.Invoke("sozinho");
         Vector3 alto = dentro + Vector3.up * 13f - olhar * 4f;
         StartCoroutine(Mover(cam.transform, cam.transform.position, alto, dentro, 11f));
-        if (jogador != null) StartCoroutine(Girar(jogador, 9f));
+        if (jogador != null && acamp == null) StartCoroutine(Girar(jogador, 9f));
         yield return Legenda("Eu cheguei.");
         yield return Legenda("E não sobrou ninguém para me receber.");
         yield return Esperar(1.5f);
@@ -220,6 +262,51 @@ public class ChegadaBase : Interagivel
         {
             float k = forca * (1f - s / duracao);
             t.position += new Vector3(Random.Range(-k, k), Random.Range(-k, k), Random.Range(-k, k));
+            yield return null;
+        }
+    }
+
+    // anda até um ponto (o corpo anima pela posição), olha para o que interessa
+    private IEnumerator Andar(Transform j, Vector3 para, Vector3 olharPara, float velocidade = 1.35f)
+    {
+        Vector3 de = j.position;
+        para = Chao(para);
+        Vector3 d = para - de; d.y = 0f;
+        float dist = d.magnitude;
+        if (dist > 0.05f)
+        {
+            var rumo = Quaternion.LookRotation(d / dist, Vector3.up);
+            for (float s = 0f; s < dist; s += Time.unscaledDeltaTime * Velocidade * velocidade)
+            {
+                var p = Vector3.Lerp(de, para, s / dist);
+                j.position = Chao(p);
+                j.rotation = Quaternion.RotateTowards(j.rotation, rumo, 240f * Time.unscaledDeltaTime * Velocidade);
+                yield return null;
+            }
+            j.position = para;
+        }
+        var olhar = Vector3.ProjectOnPlane(olharPara - j.position, Vector3.up);
+        if (olhar.sqrMagnitude > 0.01f) yield return Virar(j, olhar.normalized, 0.6f);
+    }
+
+    private IEnumerator Virar(Transform j, Vector3 direcao, float duracao)
+    {
+        var de = j.rotation;
+        var para = Quaternion.LookRotation(direcao, Vector3.up);
+        for (float t = 0f; t < duracao; t += Time.unscaledDeltaTime * Velocidade)
+        {
+            j.rotation = Quaternion.Slerp(de, para, Mathf.SmoothStep(0f, 1f, t / duracao));
+            yield return null;
+        }
+        j.rotation = para;
+    }
+
+    private IEnumerator SeguirLanterna(Transform luz, Transform j)
+    {
+        while (luz != null && j != null)
+        {
+            luz.position = j.position + Vector3.up * 1.25f + j.forward * 0.25f;
+            luz.rotation = Quaternion.Slerp(luz.rotation, Quaternion.LookRotation(j.forward + Vector3.down * 0.45f), 0.15f);
             yield return null;
         }
     }

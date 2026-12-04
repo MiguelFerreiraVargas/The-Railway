@@ -97,7 +97,18 @@ public static class FinalTest
             }
             if (nome == "de joelhos") { Wav(SomDoFinal.Choro(), "Temp/TheRailway/final_choro.wav"); Wav(SomDoFinal.Grito(), "Temp/TheRailway/final_grito.wav"); }
         }
-        if (nome == "base vazia" || nome == "sozinho" || nome == "fim da cena")
+        if (nome == "barraca" || nome == "fogueira" || nome == "radio")
+        {
+            var acamp = AcampamentoDaBase.Instance;
+            var jog = GameObject.FindWithTag("Player");
+            Vector3 alvo = nome == "barraca" ? acamp.ParadaBarraca : nome == "fogueira" ? acamp.ParadaFogueira : acamp.ParadaRadio;
+            float d = jog != null ? Vector3.Distance(new Vector3(jog.transform.position.x, 0f, jog.transform.position.z), new Vector3(alvo.x, 0f, alvo.z)) : 99f;
+            Check(d < 0.4f, $"{nome}: o Cândido andou até lá ({d:0.00} m)");
+            if (nome == "radio") Check(acamp.LuzRadio != null && acamp.LuzRadio.enabled, "rádio: a luzinha ainda pisca quando ele chega");
+        }
+        if (nome == "sozinho" && AcampamentoDaBase.Instance != null)
+            Check(AcampamentoDaBase.Instance.LuzRadio == null || !AcampamentoDaBase.Instance.LuzRadio.enabled, "a bateria do rádio acabou (luzinha apagada)");
+        if (nome == "base vazia" || nome == "barraca" || nome == "fogueira" || nome == "radio" || nome == "sozinho" || nome == "fim da cena")
         {
             if (cam != null) CamTest.Foto("final_" + nome.Replace(' ', '_'), cam);
             else log.AppendLine("    sem câmera do final");
@@ -139,8 +150,56 @@ public static class FinalTest
                     Check(UnityEngine.Object.FindFirstObjectByType<ViagemStephenson>() != null, "a história de Stephenson está ativa na cena");
                     Check(GameObject.Find("Diario do Radio") != null, "diário do rádio na frente da base");
                     Check(GameObject.Find("Pichacao") != null, "placa pichada na base");
-                    var luzes = GameObject.Find("Base dos Sobreviventes").GetComponentsInChildren<Light>().Length;
-                    Check(luzes == 0, $"a base está apagada ({luzes} luzes)");
+                    // o acampamento: as peças do pacote nos três pontos, sem as barracas e o rádio de cubo
+                    var acamp = AcampamentoDaBase.Instance;
+                    Check(acamp != null, "acampamento montado na base");
+                    var baseGo = GameObject.Find("Base dos Sobreviventes");
+                    var nomes = baseGo.GetComponentsInChildren<Transform>().Select(x => x.name).ToList();
+                    foreach (var n in new[] { "Chair", "Stump", "Large Tent 1", "Sleeping Bag 2", "Bonfire", "Pot", "Kettle", "Table", "Modular Radio", "Generator" })
+                        Check(nomes.Contains(n), $"acampamento: {n}");
+                    Check(!nomes.Contains("Barraca") && !nomes.Contains("Radio da Base") && !nomes.Any(n => n.StartsWith("bonfire")), "as barracas, o rádio e a fogueira antigos saíram");
+                    Check(!nomes.Contains("Fire") && !nomes.Contains("Flame"), "a fogueira está apagada (sem fogo nem chama)");
+                    Check(!nomes.Any(n => n.StartsWith("Entrance Tent")), "a barraca está aberta (sem a porta)");
+                    var luzes = baseGo.GetComponentsInChildren<Light>();
+                    Check(luzes.All(l => l.intensity <= 2.5f) && luzes.Length <= 6, $"a base só tem luzes fracas de cena ({luzes.Length}: {string.Join(", ", luzes.Select(l => l.name + " " + l.intensity.ToString("0.0")))})");
+                    Check(acamp != null && acamp.LuzRadio != null && acamp.LuzRadio.enabled, "a luzinha do rádio ainda pisca");
+                    var radio = baseGo.GetComponentsInChildren<Transform>().FirstOrDefault(x => x.name == "Modular Radio");
+                    var mesa = baseGo.GetComponentsInChildren<Transform>().FirstOrDefault(x => x.name == "Table");
+                    if (radio != null && mesa != null)
+                    {
+                        float baseRadio = radio.GetComponentsInChildren<Renderer>().Min(r => r.bounds.min.y), topo = mesa.GetComponentsInChildren<Renderer>().Max(r => r.bounds.max.y);
+                        Check(Mathf.Abs(baseRadio - topo) < 0.05f, $"o rádio está em cima da mesa ({baseRadio - topo:+0.00;-0.00} m)");
+                        log.AppendLine($"  mesa: {mesa.GetComponentsInChildren<Renderer>().Select(r => r.bounds).Aggregate((x, y) => { x.Encapsulate(y); return x; }).size:F2}");
+                    }
+                    foreach (var n in new[] { "Large Tent 1", "Simple Large Tent 2", "Sleeping Bag 2", "Chair", "Bonfire", "Table", "Generator", "Modular Radio" })
+                    {
+                        var tr = baseGo.GetComponentsInChildren<Transform>().FirstOrDefault(x => x.name == n);
+                        if (tr != null) log.AppendLine($"  {n}: tamanho {tr.GetComponentsInChildren<Renderer>().Select(r => r.bounds).Aggregate((x, y) => { x.Encapsulate(y); return x; }).size:F2}");
+                    }
+                    // como aparece na câmera do jogo: o Cândido no meio do acampamento
+                    if (acamp != null) { CamTest.Teleportar(fpc, acamp.ParadaFogueira + Vector3.up * 0.1f); UnityEngine.Object.FindFirstObjectByType<CameraIsometrica>()?.Recentrar(); }
+                    etapa = 10; marca = t;
+                }
+                break;
+
+            case 10:
+                if (t - marca < 1.5f) break;
+                {
+                    CamTest.Foto("final_acampamento_jogo");
+                    var acamp = AcampamentoDaBase.Instance;
+                    if (acamp != null)
+                    {
+                        CamTest.Teleportar(fpc, acamp.ParadaRadio + Vector3.up * 0.1f);
+                        UnityEngine.Object.FindFirstObjectByType<CameraIsometrica>()?.Recentrar();
+                    }
+                    etapa = 11; marca = t;
+                }
+                break;
+
+            case 11:
+                if (t - marca < 1.5f) break;
+                {
+                    CamTest.Foto("final_acampamento_radio_jogo");
                     // vai até o portão e entra
                     var b = ChegadaBase.Instance.transform;
                     var fora = b.position + b.parent.forward * 2.5f;
@@ -148,7 +207,7 @@ public static class FinalTest
                     fora.y = ter.SampleHeight(fora) + ter.transform.position.y + 0.1f;
                     CamTest.Teleportar(fpc, fora);
                     ChegadaBase.Instance.Interagir();
-                    etapa++; marca = t;
+                    etapa = 2; marca = t;
                 }
                 break;
 
