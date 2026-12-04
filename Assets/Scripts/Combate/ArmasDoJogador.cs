@@ -114,7 +114,7 @@ public class ArmasDoJogador : MonoBehaviour, ISaveState
 
     private bool Bloqueado()
     {
-        return PauseMenu.IsPaused || Leitura.Aberta || MapaDoMundo.Aberto || TelaMochila.Aberta || Desmaio.Ativo || RodaDeArmas.Aberta
+        return Cutscene.Ativa || PauseMenu.IsPaused || Leitura.Aberta || MapaDoMundo.Aberto || TelaMochila.Aberta || Desmaio.Ativo || RodaDeArmas.Aberta
             || TremInteragivel.ComJogador != null || TrainCameraView.Ativa
             || (PlayerStats.Instance != null && PlayerStats.Instance.Morto);
     }
@@ -849,7 +849,12 @@ public class ArmasDoJogador : MonoBehaviour, ISaveState
             }
         }
         bool positivoLargo = maisLargo >= menosLargo;
-        var lamina = System.Array.Find(mfs, m => m.name.Contains("Lamina"));
+        // "Lamina" só vale se for uma malha de verdade (o rifle tem uma "Lamina (ponta)" vazia perto da coronha)
+        var lamina = System.Array.Find(mfs, m => m.name.Contains("Lamina") && m.sharedMesh != null && m.sharedMesh.bounds.size.sqrMagnitude > 1e-6f);
+        // arma de fogo: o gatilho fica na metade de trás, então o cano aponta para o lado oposto a ele
+        var gatilho = System.Array.Find(mfs, m => (m.name.Contains("Trigger") || m.name.Contains("Gatilho")) && m.sharedMesh != null);
+        if (gatilho != null && !pontaLarga)
+            positivoLargo = Vector3.Dot(t.InverseTransformPoint(gatilho.GetComponent<Renderer>().bounds.center) - lb.center, eixoLocal) > 0f;
         if (lamina != null)
         {
             positivoLargo = Vector3.Dot(t.InverseTransformPoint(lamina.GetComponent<Renderer>().bounds.center) - lb.center, eixoLocal) > 0f;
