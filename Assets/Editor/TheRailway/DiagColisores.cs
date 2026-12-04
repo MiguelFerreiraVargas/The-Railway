@@ -60,3 +60,31 @@ public static class DiagColisores
         return s;
     }
 }
+
+/// <summary>Diagnóstico: a árvore de um objeto de uma cena (abre a cena se não estiver aberta, sem salvar) com materiais e shaders. Comando "arvore:Cena:Objeto".</summary>
+public static class DiagArvore
+{
+    public static void Rodar(string cenaNome, string objeto, StringBuilder log)
+    {
+        string caminho = $"Assets/Scenes/{cenaNome}.unity";
+        var ativa = UnityEditor.SceneManagement.EditorSceneManager.GetActiveScene();
+        if (!string.Equals(ativa.path, caminho, System.StringComparison.OrdinalIgnoreCase))
+        {
+            if (ativa.isDirty) { log.AppendLine("PARADO: cena aberta com mudanças"); return; }
+            UnityEditor.SceneManagement.EditorSceneManager.OpenScene(caminho);
+        }
+        foreach (var t in Object.FindObjectsByType<Transform>(FindObjectsInactive.Include, FindObjectsSortMode.None)
+                     .Where(t => string.Equals(t.name, objeto, System.StringComparison.OrdinalIgnoreCase) || t.name.ToLowerInvariant().Contains(objeto.ToLowerInvariant())).Take(3))
+            Dump(t, 0, log);
+    }
+
+    private static void Dump(Transform t, int d, StringBuilder log)
+    {
+        if (d > 6) return;
+        var r = t.GetComponent<Renderer>();
+        string m = r != null ? " | " + string.Join("; ", r.sharedMaterials.Where(x => x != null).Select(x => $"{x.name}/{x.shader.name}{(x.HasProperty("_BaseMap") && x.GetTexture("_BaseMap") == null && x.HasProperty("_MainTex") && x.GetTexture("_MainTex") == null ? " SEM TEXTURA" : "")}")) + $" caixa {r.bounds.size:F1}" : "";
+        var comps = string.Join(",", t.GetComponents<Component>().Where(c => c != null && !(c is Transform) && !(c is Renderer) && !(c is MeshFilter)).Select(c => c.GetType().Name));
+        log.AppendLine($"{new string(' ', d * 2)}{t.name}{(t.gameObject.activeInHierarchy ? "" : " (inativo)")} pos{t.position:F1}{(comps.Length > 0 ? " [" + comps + "]" : "")}{m}");
+        foreach (Transform c in t) Dump(c, d + 1, log);
+    }
+}

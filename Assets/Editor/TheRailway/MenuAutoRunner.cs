@@ -259,8 +259,7 @@ public static class MenuAutoRunner
             try
             {
                 // modelos que o jogo carrega por Resources (máscara no rosto e no chão)
-                if (AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Resources/Itens/Mascara de Gas.prefab") == null)
-                    sbi.AppendLine("cópia da máscara: " + AssetDatabase.CopyAsset(AssetsCalebe.PastaPrefabs + "/Mascara de Gas.prefab", "Assets/Resources/Itens/Mascara de Gas.prefab"));
+                MascaraBuilder.Montar(sbi);
                 IconesDosItens.Rodar(sbi); sbi.AppendLine("ok");
             } catch (Exception e) { sbi.AppendLine("ERRO: " + e); }
             File.WriteAllText("Temp/TheRailway/icones.txt", sbi.ToString());
@@ -450,6 +449,47 @@ public static class MenuAutoRunner
             try { DiagColisores.Rodar(command.Substring(14).Trim(), dl); dl.AppendLine("ok"); }
             catch (Exception e) { dl.AppendLine("ERRO: " + e); }
             WriteStatus(dl);
+            return;
+        }
+
+        if (command == "principalarrumar")
+        {
+            File.Delete(CommandFile);
+            var pa = new StringBuilder();
+            pa.AppendLine($"comando: principalarrumar  ({DateTime.Now:HH:mm:ss})");
+            try { PrincipalArrumar.Rodar(pa); pa.AppendLine("ok"); }
+            catch (Exception e) { pa.AppendLine("ERRO: " + e); Debug.LogException(e); }
+            WriteStatus(pa);
+            return;
+        }
+
+        if (command == "prologoarrumar")
+        {
+            File.Delete(CommandFile);
+            var pl = new StringBuilder();
+            pl.AppendLine($"comando: prologoarrumar  ({DateTime.Now:HH:mm:ss})");
+            try { PrologoArrumar.Rodar(pl); pl.AppendLine("ok"); }
+            catch (Exception e) { pl.AppendLine("ERRO: " + e); Debug.LogException(e); }
+            WriteStatus(pl);
+            return;
+        }
+
+        if (command.StartsWith("arvore:"))
+        {
+            File.Delete(CommandFile);
+            var al = new StringBuilder();
+            var partes = File.Exists(CommandFile) ? new string[0] : command.Substring(7).Split(':');
+            al.AppendLine($"comando: {command}  ({DateTime.Now:HH:mm:ss})");
+            try { DiagArvore.Rodar(partes[0], partes[1], al); al.AppendLine("ok"); }
+            catch (Exception e) { al.AppendLine("ERRO: " + e); }
+            WriteStatus(al);
+            return;
+        }
+
+        if (command.StartsWith("passeio:"))
+        {
+            File.Delete(CommandFile);
+            PasseioTest.Start(command.Substring(8).Trim());
             return;
         }
 
