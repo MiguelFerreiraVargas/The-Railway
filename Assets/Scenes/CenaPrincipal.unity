@@ -31990,6 +31990,7 @@ GameObject:
   m_Component:
   - component: {fileID: 477284548}
   - component: {fileID: 477284547}
+  - component: {fileID: 477284549}
   m_Layer: 0
   m_Name: Procedural Tree Spawner
   m_TagString: Untagged
@@ -32106,6 +32107,21 @@ Transform:
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &477284549
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 477284546}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 759bbf29e1784924a8275f3499aa935b, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::InstanciaDeVegetacao
+  ligado: 1
+  celula: 20
+  intervaloBusca: 0.2
 --- !u!1 &477303973
 GameObject:
   m_ObjectHideFlags: 0
@@ -50615,6 +50631,9 @@ MonoBehaviour:
   tempoSacar: 0.38
   momentoPegar: 0.14
   sinalDedos: 1
+  alturaSentado: 0.17
+  testaAltura: 0.1
+  testaFrente: 0.11
 --- !u!1 &734311392
 GameObject:
   m_ObjectHideFlags: 0
