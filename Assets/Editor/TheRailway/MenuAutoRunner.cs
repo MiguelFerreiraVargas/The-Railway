@@ -486,6 +486,13 @@ public static class MenuAutoRunner
             return;
         }
 
+        if (command.StartsWith("perfdiag:"))
+        {
+            File.Delete(CommandFile);
+            PerfDiag.Start(command.Substring(9).Trim());
+            return;
+        }
+
         if (command.StartsWith("passeio:"))
         {
             File.Delete(CommandFile);
@@ -523,6 +530,17 @@ public static class MenuAutoRunner
             return;
         }
 
+        if (command == "otimizar" || command.StartsWith("otimizar:"))
+        {
+            File.Delete(CommandFile);
+            var clog = new StringBuilder();
+            clog.AppendLine($"comando: {command}  ({DateTime.Now:HH:mm:ss})");
+            try { Otimizacoes.Rodar(command.Contains(":") ? command.Substring(command.IndexOf(':') + 1) : "", clog); clog.AppendLine("ok"); }
+            catch (Exception e) { clog.AppendLine("ERRO: " + e); Debug.LogException(e); }
+            WriteStatus(clog);
+            return;
+        }
+
         if (command == "candido")
         {
             File.Delete(CommandFile);
@@ -531,6 +549,20 @@ public static class MenuAutoRunner
             try { CandidoBuilder.Montar(clog); clog.AppendLine("ok"); }
             catch (Exception e) { clog.AppendLine("ERRO: " + e); Debug.LogException(e); }
             WriteStatus(clog);
+            return;
+        }
+
+        if (command == "instanciatest")
+        {
+            File.Delete(CommandFile);
+            InstanciaTest.Start();
+            return;
+        }
+
+        if (command == "acordartest")
+        {
+            File.Delete(CommandFile);
+            AcordarTest.Start();
             return;
         }
 
