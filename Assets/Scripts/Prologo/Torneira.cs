@@ -36,6 +36,8 @@ public class Torneira : Interagivel
         {
             if (uso == Uso.Beber) { s.Beber(quantidade); s.SomarStamina(20f); }
             else { s.Lavar(quantidade); s.Acalmar(4f); }
+            // bebe na mão; para lavar o rosto, abaixa até a água
+            CorpoAnimado.DoJogador?.Gesto(uso == Uso.Beber ? CorpoAnimado.Gestos.Beber : CorpoAnimado.Gestos.Vasculhar, transform.position);
         }
 
         if (som != null) AudioSource.PlayClipAtPoint(som, transform.position);

@@ -39,7 +39,9 @@ public class PortaTrancada : Interagivel
     {
         if (!Trancada) return;
         tentativas++;
+        CorpoAnimado.DoJogador?.Gesto(CorpoAnimado.Gestos.Abrir, transform.position);
         if (somTranco != null) AudioSource.PlayClipAtPoint(somTranco, transform.position, 0.8f);
+        else SonsDoMundo.Tocar(SonsDoMundo.Tranco, transform.position, 0.9f);
         if (tentativas < forcarVezes)
         {
             Narrador.Falar(tentativas == 1 ? "Trancada... dá pra forçar." : "Quase... mais uma.");

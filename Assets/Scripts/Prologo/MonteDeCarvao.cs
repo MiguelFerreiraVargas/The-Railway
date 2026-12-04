@@ -107,6 +107,7 @@ public class MonteDeCarvao : Interagivel
             Narrador.Falar("Não cabe mais nada nos bolsos.");
             return;
         }
+        CorpoAnimado.DoJogador?.Gesto(CorpoAnimado.Gestos.Pegar, transform.position); // abaixa e pega uma pedra do monte
 
         if (estoque >= 0)
         {

@@ -74,6 +74,8 @@ public class Recipiente : Interagivel
         vazio = true;
         if (!string.IsNullOrEmpty(flag)) GameFlags.Set(flag);
         if (som != null) AudioSource.PlayClipAtPoint(som, transform.position, 0.7f);
+        else SonsDoMundo.Tocar(SonsDoMundo.Vasculhar, transform.position, 0.8f);
+        CorpoAnimado.DoJogador?.Gesto(CorpoAnimado.Gestos.Vasculhar, transform.position);
 
         var rnd = new System.Random(semente);
         int quantos = rnd.Next(minimo, maximo + 1);

@@ -50,6 +50,33 @@ public class CorpoAnimado : MonoBehaviour
     public float Gritar { get; set; }
     private float canela = 0.45f;
 
+    /// <summary>O corpo do jogador (para as ações pedirem um gesto: pegar, vasculhar, abrir porta, comer...).</summary>
+    public static CorpoAnimado DoJogador { get; private set; }
+
+    public enum Gestos { Nenhum, Pegar, Vasculhar, Abrir, Comer, Beber }
+    private Gestos gestoAcao;
+    private float inicioGesto = -99f, duracaoGesto;
+    private Vector3 alvoGesto;
+    private bool gestoBaixo;
+
+    /// <summary>
+    /// Faz um gesto curto: pegar (abaixa se a coisa está no chão), vasculhar, abrir porta, comer, beber.
+    /// Com um alvo, o Cândido vira para ele.
+    /// </summary>
+    public void Gesto(Gestos tipo, Vector3? alvo = null)
+    {
+        gestoAcao = tipo;
+        inicioGesto = Time.time;
+        duracaoGesto = tipo == Gestos.Vasculhar ? 1.1f : tipo == Gestos.Comer || tipo == Gestos.Beber ? 1.3f : tipo == Gestos.Abrir ? 0.55f : 0.75f;
+        alvoGesto = alvo ?? (raiz.position + raiz.forward);
+        gestoBaixo = alvo.HasValue && alvo.Value.y - raiz.position.y < 0.55f;
+        if (alvo.HasValue)
+        {
+            var d = Vector3.ProjectOnPlane(alvo.Value - raiz.position, Vector3.up);
+            if (d.sqrMagnitude > 0.04f) raiz.rotation = Quaternion.LookRotation(d.normalized, Vector3.up);
+        }
+    }
+
     /// <summary>Prólogo, acordando: 0 = deitado de costas, ~0,38 sentado, ~0,72 agachado, 1 = de pé (normal).</summary>
     public float Levantar { get; set; } = 1f;
     /// <summary>Mão esquerda na testa (dor de cabeça), 0 a 1.</summary>
@@ -94,6 +121,7 @@ public class CorpoAnimado : MonoBehaviour
     private void Awake()
     {
         if (raiz == null) raiz = transform.parent != null ? transform.parent : transform;
+        if (raiz.CompareTag("Player")) DoJogador = this;
         // nomes do rig do Cândido (Retro PSX Character / male_casual) ou do Mixamo (personagens PSX)
         pelvis = Osso("pelvis", "Hips"); spine = Osso("spine", "Spine"); chest = OssoOpcional("chest", "Spine2"); head = Osso("head", "Head");
         // rig com uma vértebra só (Retro PSX Character): o peito curva junto com ela
@@ -376,6 +404,58 @@ public class CorpoAnimado : MonoBehaviour
             Girar(bracoD, dir, 26f * apoio - 42f * joelhoMao);
             Girar(antebracoD, dir, -30f * joelhoMao);
         }
+        // gesto da ação (pegar, vasculhar, porta, comer, beber): entra, segura e sai suave
+        float tgz = Time.time - inicioGesto;
+        float wg = 0f, agacha = 0f;
+        if (gestoAcao != Gestos.Nenhum && tgz < duracaoGesto)
+        {
+            wg = Suave(tgz / 0.18f) * (1f - Suave((tgz - (duracaoGesto - 0.25f)) / 0.25f)) * (1f - m * 0.6f) * k3;
+            switch (gestoAcao)
+            {
+                case Gestos.Pegar:
+                    if (gestoBaixo)
+                    {
+                        // agacha: quadril para trás e para baixo, tronco curvado, braço direito até o chão
+                        Girar(spine, dir, 38f * wg); Girar(chest, dir, 14f * wg); Girar(head, dir, -10f * wg);
+                        Girar(coxaE, dir, -48f * wg); Girar(coxaD, dir, -40f * wg);
+                        Girar(canelaE, dir, 82f * wg); Girar(canelaD, dir, 74f * wg);
+                        Girar(peE, dir, -30f * wg); Girar(peD, dir, -30f * wg);
+                        Girar(bracoD, dir, -62f * wg); Girar(antebracoD, dir, -8f * wg);
+                        Girar(bracoE, dir, -10f * wg);
+                        agacha = 0.36f * wg;
+                    }
+                    else
+                    {
+                        Girar(spine, dir, 12f * wg);
+                        Girar(bracoD, dir, -72f * wg); Girar(antebracoD, dir, -14f * wg);
+                    }
+                    break;
+                case Gestos.Vasculhar:
+                {
+                    float mexe = Mathf.Sin(tgz * 13f);
+                    Girar(spine, dir, 24f * wg); Girar(head, dir, 8f * wg);
+                    Girar(bracoD, dir, (-62f + 14f * mexe) * wg); Girar(antebracoD, dir, -22f * wg);
+                    Girar(bracoE, dir, (-58f - 14f * mexe) * wg); Girar(antebracoE, dir, -24f * wg);
+                    break;
+                }
+                case Gestos.Abrir:
+                    Girar(spine, Vector3.up, -8f * wg);
+                    Girar(bracoD, dir, -78f * wg); Girar(antebracoD, dir, -6f * wg);
+                    break;
+                case Gestos.Comer:
+                case Gestos.Beber:
+                {
+                    // mão direita à boca; comendo mastiga, bebendo inclina a cabeça para trás
+                    Girar(bracoD, dir, -42f * wg); Girar(bracoD, frente, 22f * wg);
+                    Girar(antebracoD, dir, -128f * wg);
+                    if (gestoAcao == Gestos.Comer) Girar(head, dir, (6f + 3f * Mathf.Sin(tgz * 16f)) * wg);
+                    else Girar(head, dir, -18f * wg);
+                    break;
+                }
+            }
+        }
+        else if (tgz >= duracaoGesto) gestoAcao = Gestos.Nenhum;
+
         if (Tonto > 0.01f)
         {
             // tonto: o tronco e a cabeça oscilam devagar, a cabeça meio caída
@@ -392,7 +472,7 @@ public class CorpoAnimado : MonoBehaviour
 
         // Sobe e desce a cada passo, numa onda suave (dois picos por ciclo)
         float pulo = Mathf.Cos(2f * fase) * 0.5f * Mathf.Lerp(0.018f, 0.035f, r) * m;
-        transform.localPosition = basePos + new Vector3(0f, pulo + respira * 0.004f * k3 - canela * 1.1f * Suave(Ajoelhar), 0f);
+        transform.localPosition = basePos + new Vector3(0f, pulo + respira * 0.004f * k3 - canela * 1.1f * Suave(Ajoelhar) - agacha, 0f);
 
         if (acordando)
         {
@@ -409,6 +489,17 @@ public class CorpoAnimado : MonoBehaviour
             float sE = Mathf.Sign(peEx0 - quadril0.x), sD = Mathf.Sign(peDx0 - quadril0.x);
             Perna(coxaE, canelaE, peE, pai.TransformPoint(new Vector3(peEx0, tornozelo0, zPe)), k1, dir, coxaE.position + fr * 0.6f + lado * (sE * 0.15f));
             Perna(coxaD, canelaD, peD, pai.TransformPoint(new Vector3(peDx0, tornozelo0, zPe)), k1, dir, coxaD.position + fr * 0.6f + lado * (sD * 0.15f));
+        }
+
+        // abaixado para pegar algo do chão: os pés ficam plantados onde estavam
+        if (!acordando && agacha > 0.01f && transform.parent != null && coxaComp > 0f)
+        {
+            var pai = transform.parent;
+            Vector3 fr = pai.forward, lado = pai.right;
+            float sE = Mathf.Sign(peEx0 - quadril0.x), sD = Mathf.Sign(peDx0 - quadril0.x);
+            float zPe = quadril0.z + peFrente0;
+            Perna(coxaE, canelaE, peE, pai.TransformPoint(new Vector3(peEx0, tornozelo0, zPe)), 1f, dir, coxaE.position + fr * 0.6f + lado * (sE * 0.15f));
+            Perna(coxaD, canelaD, peD, pai.TransformPoint(new Vector3(peDx0, tornozelo0, zPe)), 1f, dir, coxaD.position + fr * 0.6f + lado * (sD * 0.15f));
         }
 
         // mão na testa (dor de cabeça), por IK, misturada com a pose

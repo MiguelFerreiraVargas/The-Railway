@@ -60,6 +60,8 @@ public class ItemColetavel : Interagivel
         }
 
         if (som != null) AudioSource.PlayClipAtPoint(som, transform.position);
+        else SonsDoMundo.Tocar(SonsDoMundo.Pegar, transform.position, 0.7f);
+        CorpoAnimado.DoJogador?.Gesto(CorpoAnimado.Gestos.Pegar, transform.position);
         if (!string.IsNullOrEmpty(flag)) GameFlags.Set(flag);
         if (!string.IsNullOrEmpty(fala)) Narrador.Falar(fala);
         gameObject.SetActive(false);

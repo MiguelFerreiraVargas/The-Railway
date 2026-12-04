@@ -235,7 +235,10 @@ public class PlayerStats : MonoBehaviour
         SomarStamina(item.stamina);
 
         var clip = item.som != null ? item.som : (item.bebida ? somBeber : somComer);
+        if (clip == null) clip = item.bebida ? SonsDoMundo.Beber : SonsDoMundo.Comer; // sem som próprio: o feito na hora
+        CorpoAnimado.DoJogador?.Gesto(item.bebida ? CorpoAnimado.Gestos.Beber : CorpoAnimado.Gestos.Comer);
         if (audioSource != null && clip != null) audioSource.PlayOneShot(clip);
+        else if (clip != null) SonsDoMundo.Tocar2D(clip, 0.7f);
     }
 
     /// <summary>Consome do inventário o primeiro item de comida (ou bebida). Retorna o item usado.</summary>

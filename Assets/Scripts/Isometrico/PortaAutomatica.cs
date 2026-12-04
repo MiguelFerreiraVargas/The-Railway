@@ -100,7 +100,11 @@ public class PortaAutomatica : Interagivel
         bool perto = DistanciaDoJogador() < distanciaAbrir;
         if (perto) ultimoPerto = Time.time;
         if (perto && alvo == 0f && !trancada) Abrir();
-        else if (!perto && alvo != 0f && Time.time - ultimoPerto > esperaFechar) alvo = 0f;
+        else if (!perto && alvo != 0f && Time.time - ultimoPerto > esperaFechar)
+        {
+            alvo = 0f;
+            if (somAbrir == null) SonsDoMundo.Tocar(SonsDoMundo.PortaFechar, transform.position, 0.5f);
+        }
     }
 
     // o Cândido no espaço local do pai, a partir do centro da folha fechada
@@ -129,16 +133,20 @@ public class PortaAutomatica : Interagivel
         sinal = Vector3.Dot(DoJogador(), normalLocal) > 0f ? -1f : 1f;
         alvo = angulo;
         if (somAbrir != null) AudioSource.PlayClipAtPoint(somAbrir, transform.position, 0.6f);
+        else SonsDoMundo.Tocar(SonsDoMundo.PortaAbrir, transform.position, 0.55f);
     }
 
     public override void Interagir()
     {
         if (trancada) return;
+        var pai = transform.parent;
+        CorpoAnimado.DoJogador?.Gesto(CorpoAnimado.Gestos.Abrir, (pai != null ? pai.TransformPoint(centroLocal) : centroLocal) + Vector3.up * 0.9f);
         if (alvo == 0f) { Abrir(); return; }
         // fechando: não fecha em cima do Cândido parado no vão
         if (DistanciaDoJogador() < 0.55f) { Narrador.Falar("Estou no caminho."); return; }
         alvo = 0f;
         if (somAbrir != null) AudioSource.PlayClipAtPoint(somAbrir, transform.position, 0.45f);
+        else SonsDoMundo.Tocar(SonsDoMundo.PortaFechar, transform.position, 0.6f);
     }
 
     private void Girar(float graus)
