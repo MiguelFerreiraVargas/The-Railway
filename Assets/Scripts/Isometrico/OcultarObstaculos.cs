@@ -431,7 +431,9 @@ public class OcultarObstaculos : MonoBehaviour
         c.SetFloat("_DstBlend", (float)BlendMode.OneMinusSrcAlpha);
         c.SetFloat("_SrcBlendAlpha", (float)BlendMode.One);
         c.SetFloat("_DstBlendAlpha", (float)BlendMode.OneMinusSrcAlpha);
-        c.SetFloat("_ZWrite", 0f);
+        // escreve profundidade: a peça transparente não mostra o lado de dentro dela mesma (fica uma
+        // silhueta limpa, sem o "fantasma" das faces de trás); o que está atrás continua aparecendo
+        c.SetFloat("_ZWrite", 1f);
         c.SetOverrideTag("RenderType", "Transparent");
         c.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
         c.DisableKeyword("_ALPHATEST_ON");

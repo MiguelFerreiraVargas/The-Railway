@@ -204,6 +204,8 @@ public class PlayerInteractor : MonoBehaviour
             if (c is TerrainCollider) continue;
             // móvel baixo (mesa, balcão, caixa) na frente de um item não conta; parede é mais alta que o peito
             if (c.bounds.max.y < de.y) continue;
+            // o item guardado dentro do móvel (lata na prateleira, no armário): o móvel não tampa ele
+            if (c.bounds.Contains(ate)) continue;
             // a própria porta (fechada) não tampa a si mesma
             if (c.GetComponentInParent<PortaAutomatica>() != null && it is PortaAutomatica) continue;
             return false;
