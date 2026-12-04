@@ -189,7 +189,7 @@ GameObject:
   - component: {fileID: 2022247253592341359}
   - component: {fileID: 6081711362050434978}
   m_Layer: 0
-  m_Name: Guarda-roupa
+  m_Name: guarda-roupa
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -242,6 +242,7 @@ GameObject:
   - component: {fileID: 3792230845900718868}
   - component: {fileID: 8536671420100559550}
   - component: {fileID: 2808788458616179191}
+  - component: {fileID: 160844653511398834}
   m_Layer: 0
   m_Name: Wardrobe
   m_TagString: Untagged
@@ -258,8 +259,8 @@ Transform:
   m_GameObject: {fileID: 8310528665185550837}
   serializedVersion: 2
   m_LocalRotation: {x: -0.13316666, y: -0.8138748, z: -0.12586422, w: 0.55139166}
-  m_LocalPosition: {x: -0.37298584, y: 0.13641721, z: -0.060324192}
-  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_LocalPosition: {x: -0.29838857, y: 0.10913377, z: -0.048259296}
+  m_LocalScale: {x: 0.8, y: 0.8, z: 0.8}
   m_ConstrainProportionsScale: 0
   m_Children:
   - {fileID: 6230619811848778999}
@@ -343,3 +344,24 @@ BoxCollider:
   serializedVersion: 3
   m_Size: {x: 1.1919167, y: 2.2709227, z: 0.591128}
   m_Center: {x: -0.000000059604645, y: 1.1354613, z: 0.039810956}
+--- !u!65 &160844653511398834
+BoxCollider:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8310528665185550837}
+  m_Material: {fileID: 0}
+  m_IncludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ExcludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_LayerOverridePriority: 0
+  m_IsTrigger: 0
+  m_ProvidesContacts: 0
+  m_Enabled: 1
+  serializedVersion: 3
+  m_Size: {x: 1.1919167, y: 2.2709227, z: 0.59112775}
+  m_Center: {x: 0, y: 1.1354613, z: 0.039811075}

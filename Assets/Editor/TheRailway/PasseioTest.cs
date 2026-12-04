@@ -170,6 +170,16 @@ public static class PasseioTest
                 log.AppendLine($"    escala de tempo {Time.timeScale:0.00}, pausa {PauseMenu.IsPaused}, leitura {Leitura.Aberta}, câmera {Camera.main.transform.position:F1}, vcam iso {iso.transform.position:F1}, alvo {(iso.alvo != null ? iso.alvo.name + " " + iso.alvo.position.ToString("F1") : "-")}, fpc ligado {fpc.enabled}");
                 log.AppendLine($"  {lugares[idx].nome}: Cândido em {fpc.transform.position:F1}, dentro de {(dentro != null ? dentro.name : "nada")}, E: {(PlayerInteractor.Atual != null ? PlayerInteractor.Atual.name + " \"" + PlayerInteractor.Atual.Texto + "\"" : "-")}");
                 CamTest.Foto($"passeio_{cena}_{idx}_{lugares[idx].nome.Replace(' ', '_').Replace("'", "")}");
+                // o que aparece em alguns pontos da tela (para achar manchas estranhas): renderers cruzados pelo raio
+                foreach (var vp in new[] { new Vector2(0.21f, 0.5f), new Vector2(0.3f, 0.45f) })
+                {
+                    var raioTela = Camera.main.ViewportPointToRay(vp);
+                    var achados = UnityEngine.Object.FindObjectsByType<Renderer>(FindObjectsSortMode.None)
+                        .Where(r => r.enabled && r.isVisible && r.bounds.IntersectRay(raioTela, out _))
+                        .Select(r => { r.bounds.IntersectRay(raioTela, out float d); return (r, d); }).OrderBy(x => x.d).Take(4)
+                        .Select(x => $"{x.r.name} ({x.r.transform.parent?.name}, {x.r.sharedMaterial?.name}/{x.r.sharedMaterial?.shader.name}, y {x.r.bounds.min.y:0.0}-{x.r.bounds.max.y:0.0})");
+                    log.AppendLine($"    na tela {vp}: {string.Join(" | ", achados)}");
+                }
                 idx++;
                 etapa = 1;
                 break;

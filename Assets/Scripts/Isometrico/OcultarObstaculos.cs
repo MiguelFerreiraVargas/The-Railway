@@ -82,7 +82,9 @@ public class OcultarObstaculos : MonoBehaviour
             if (cacheCasa != casaAtual) { cacheCasa = casaAtual; rendCasa = casaAtual.GetComponentsInChildren<Renderer>(); }
             bool paredeInteiraSumiu = false;
             foreach (var r in rendCasa)
-                if (r != null && r.bounds.center.y > pisoTopo + alturaParede)
+                if (r != null && (r.bounds.center.y > pisoTopo + alturaParede
+                    // bloco fatiado inteiro acima da cabeça (forro, sótão, parte alta da parede) some junto com o telhado
+                    || (r.bounds.min.y > pisoTopo + 1.9f && r.GetComponent<FatiaDeParede>() != null)))
                 {
                     agora.Add(r);
                     if (r.sharedMaterial != null && r.sharedMaterial.name.StartsWith("Stena")) paredeInteiraSumiu = true;
@@ -241,6 +243,7 @@ public class OcultarObstaculos : MonoBehaviour
     }
 
     private readonly Vector3[] pontosAlvo = new Vector3[3];
+    private readonly Dictionary<Renderer, bool> fatias = new Dictionary<Renderer, bool>();
 
     // partes da construção entre a câmera e o Cândido (pés, peito, cabeça); o que já está transparente
     // usa uma caixa um pouco maior (não volta e some de novo andando rente à quina)
@@ -269,7 +272,9 @@ public class OcultarObstaculos : MonoBehaviour
             if (b.max.y < pe + 0.6f) continue;
             // coisa miúda (item, caneca) não vale a pena
             if (b.size.x < 0.5f && b.size.y < 0.5f && b.size.z < 0.5f) continue;
-            b.Expand(originais.ContainsKey(r) ? 0.7f : 0.2f);
+            // bloco de parede fatiada: folga maior, abre um "buraco" em volta da linha de visão (como no Zomboid)
+            bool fatia = fatias.TryGetValue(r, out var ehFatia) ? ehFatia : (fatias[r] = r.GetComponent<FatiaDeParede>() != null);
+            b.Expand(fatia ? (originais.ContainsKey(r) ? 2.2f : 1.7f) : originais.ContainsKey(r) ? 0.7f : 0.2f);
             foreach (var p in pontosAlvo)
             {
                 Vector3 d = p - de;
@@ -312,7 +317,8 @@ public class OcultarObstaculos : MonoBehaviour
         {
             var r = kv.Key; var e = kv.Value;
             if (r == null) { (volta ??= new List<Renderer>()).Add(r); continue; }
-            float minimo = deTelhado.Contains(r) ? opacidadeTelhado : deEstrutura.Contains(r) ? opacidadeEstruturas : opacidade;
+            // bloco de parede fatiada: quase some (corte limpo como no Zomboid, sem "fantasma" de parede)
+            float minimo = deTelhado.Contains(r) ? opacidadeTelhado : fatias.TryGetValue(r, out var f) && f ? 0.07f : deEstrutura.Contains(r) ? opacidadeEstruturas : opacidade;
             bool tampando = agoraT - e.ultimoTampou < segurar;
             float alvoA = tampando ? minimo : 1f;
             e.alfa = Mathf.MoveTowards(e.alfa, alvoA, passo * (1f - minimo));

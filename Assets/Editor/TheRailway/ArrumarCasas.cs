@@ -74,12 +74,21 @@ public static class ArrumarCasas
     {
         var modelo = PrefabMovel(prefab);
         if (modelo == null) { log?.AppendLine($"  AVISO: prefab {prefab} não existe"); return null; }
+        return MobiliarModelo(casa, modelo, pai, perto, frente, log, noMeio, nome);
+    }
+
+    /// <summary>O mesmo que Mobiliar, com qualquer prefab (não só os da pasta Moveis).</summary>
+    public static GameObject MobiliarModelo(Estrutura casa, GameObject modelo, Transform pai, Vector3? perto, float frente, StringBuilder log, bool noMeio = false, string nome = null)
+    {
+        string prefab = modelo.name;
         var piso = casa.pisos[0];
         var pb = piso.bounds;
         float y = pb.max.y;
         var go = (GameObject)PrefabUtility.InstantiatePrefab(modelo, pai);
         if (nome != null) go.name = nome;
-        go.transform.rotation = Quaternion.identity;
+        // a rotação de base do prefab (modelos que precisam de um giro para ficar em pé) é mantida
+        var baseRot = modelo.transform.rotation;
+        go.transform.rotation = baseRot;
         // o tamanho de verdade, mesmo que a casa tenha escala
         var ep = pai != null ? pai.lossyScale : Vector3.one;
         go.transform.localScale = new Vector3(1f / Mathf.Max(1e-4f, ep.x), 1f / Mathf.Max(1e-4f, ep.y), 1f / Mathf.Max(1e-4f, ep.z));
@@ -143,7 +152,7 @@ public static class ArrumarCasas
             Object.DestroyImmediate(go);
             return null;
         }
-        go.transform.rotation = Quaternion.Euler(0f, melhorGiro, 0f);
+        go.transform.rotation = Quaternion.Euler(0f, melhorGiro, 0f) * baseRot;
         Physics.SyncTransforms();
         bb = Limites(go);
         go.transform.position += new Vector3(melhorP.x - bb.center.x, melhorP.y - bb.min.y + 0.005f, melhorP.z - bb.center.z);
