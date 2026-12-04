@@ -1,7 +1,7 @@
 using UnityEngine;
 
 /// <summary>
-/// Anima por código o esqueleto do corpo do Cândido (male_casual): parado respirando,
+/// Anima por código o esqueleto do corpo do Cândido (Retro PSX Character, ver TrocaDoCorpo): parado respirando,
 /// caminhada e corrida, conforme a velocidade com que o jogador se move.
 /// Os movimentos são contidos (passos curtos, joelho e braço com atraso, quadril e ombros
 /// girando ao contrário) para não parecer um robô. Com uma arma na mão, o braço direito
@@ -54,7 +54,11 @@ public class CorpoAnimado : MonoBehaviour
     public string Arma { get; set; } = "";
     public Transform MaoEsquerda { get; private set; }
     /// <summary>Onde o cabo passa: no meio da palma (entre o punho e a base dos dedos).</summary>
-    public Vector3 PegaDireita => MaoDireita == null ? Vector3.zero : dedosD != null ? Vector3.Lerp(MaoDireita.position, dedosD.position, 0.7f) : MaoDireita.position;
+    public Vector3 PegaDireita => MaoDireita == null ? Vector3.zero
+        : dedosD != null ? Vector3.Lerp(MaoDireita.position, dedosD.position, 0.7f)
+        // rig sem dedos (Retro PSX Character): o osso da mão começa no punho; a palma fica uns 7 cm adiante
+        : antebracoD != null ? MaoDireita.position + (MaoDireita.position - antebracoD.position).normalized * 0.07f
+        : MaoDireita.position;
     private Transform[] ossos;
     private Quaternion[] bind;
     private Vector3 posModelo;
@@ -77,8 +81,10 @@ public class CorpoAnimado : MonoBehaviour
     private void Awake()
     {
         if (raiz == null) raiz = transform.parent != null ? transform.parent : transform;
-        // nomes do rig do Cândido (male_casual) ou do Mixamo (personagens PSX)
-        pelvis = Osso("pelvis", "Hips"); spine = Osso("spine", "Spine"); chest = Osso("chest", "Spine2"); head = Osso("head", "Head");
+        // nomes do rig do Cândido (Retro PSX Character / male_casual) ou do Mixamo (personagens PSX)
+        pelvis = Osso("pelvis", "Hips"); spine = Osso("spine", "Spine"); chest = OssoOpcional("chest", "Spine2"); head = Osso("head", "Head");
+        // rig com uma vértebra só (Retro PSX Character): o peito curva junto com ela
+        if (chest == null) chest = spine;
         coxaE = Osso("thigh_left", "LeftUpLeg"); coxaD = Osso("thigh_right", "RightUpLeg");
         canelaE = Osso("shin.L", "LeftLeg"); canelaD = Osso("shin.R", "RightLeg");
         peE = Osso("foot_left", "LeftFoot"); peD = Osso("foot_right", "RightFoot");
@@ -160,8 +166,8 @@ public class CorpoAnimado : MonoBehaviour
             v = vc.magnitude;
             d = vc * dt;
         }
-        else if (cc == null) v = d.magnitude / dt; // sem CharacterController (pessoas da cena final): pela posição
-        else v = 0f;
+        // sem CharacterController, ou com ele desligado (a caminhada da cena final é levada por código): pela posição
+        else v = d.magnitude / dt;
         if (v > 20f) v = 0f; // teleporte
         vel = Mathf.Lerp(vel, v, 1f - Mathf.Exp(-8f * dt));
 
@@ -274,6 +280,8 @@ public class CorpoAnimado : MonoBehaviour
             Girar(bracoD, dir, -30f * aj * curva + 4f * soluco);
             Girar(antebracoE, dir, -118f * aj * curva);
             Girar(antebracoD, dir, -118f * aj * curva);
+            // as mãos vêm para o meio, no rosto (o rig novo tem os braços um pouco abertos)
+            Girar(bracoE, frente, -24f * aj * curva); Girar(bracoD, frente, 24f * aj * curva);
             Girar(bracoE, frente, -40f * gr); Girar(bracoD, frente, 40f * gr);
             Girar(antebracoE, dir, -12f * gr); Girar(antebracoD, dir, -12f * gr);
         }

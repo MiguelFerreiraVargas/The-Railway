@@ -7,14 +7,14 @@ using UnityEditor.SceneManagement;
 using UnityEngine;
 
 /// <summary>
-/// Monta a câmera isométrica na CenaPrincipal: corpo animado do Cândido (male_casual) dentro do
+/// Monta a câmera isométrica na CenaPrincipal: corpo animado do Cândido (Retro PSX Character) dentro do
 /// PlayerCapsule, a "Camera Isometrica" (CinemachineCamera) e o ModoCamera que alterna com a
 /// primeira pessoa. Pode rodar de novo: reaproveita o que já existe e não mexe no resto da cena.
 /// </summary>
 public static class IsometricoBuilder
 {
     public const string ScenePath = "Assets/Scenes/CenaPrincipal.unity";
-    private const string CorpoFbx = "Assets/Packages/male_casual/male_casual.fbx";
+    private const string CorpoFbx = CandidoBuilder.Prefab; // corpo novo (Retro PSX Character); o antigo era male_casual
 
     public static void Instalar(StringBuilder log)
     {
@@ -44,7 +44,7 @@ public static class IsometricoBuilder
             go.transform.localPosition = Vector3.zero;
             go.transform.localRotation = Quaternion.identity;
             corpo = go.transform;
-            log.AppendLine("corpo (male_casual) colocado no jogador");
+            log.AppendLine("corpo (Retro PSX Character) colocado no jogador");
         }
         var anim = Pegar<CorpoAnimado>(corpo.gameObject);
         anim.raiz = player;
