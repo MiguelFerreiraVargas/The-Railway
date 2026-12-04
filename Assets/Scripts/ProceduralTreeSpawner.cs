@@ -78,6 +78,13 @@ public class ProceduralVegetationSpawner : MonoBehaviour, ILoadingProgress
     private readonly List<Vector3> pontosSplineCache = new List<Vector3>();
     private bool splineCacheValido = false;
 
+    // grade espacial dos segmentos do spline: cada célula guarda os segmentos que podem estar a menos de
+    // splineExclusionRadius dela. A pergunta "perto do trilho?" testa só esses (o resultado é o mesmo de
+    // testar os 500 segmentos, mas a geração de cada chunk fica muitas vezes mais barata).
+    private readonly Dictionary<Vector2Int, List<int>> gradeSpline = new Dictionary<Vector2Int, List<int>>();
+    private float celulaGrade = 20f;
+    private float raioGrade = -1f;
+
     // ---------- fila de geração ----------
     private struct PedidoChunk
     {
@@ -172,6 +179,31 @@ public class ProceduralVegetationSpawner : MonoBehaviour, ILoadingProgress
         }
 
         splineCacheValido = true;
+        MontarGradeDoSpline();
+    }
+
+    private void MontarGradeDoSpline()
+    {
+        gradeSpline.Clear();
+        raioGrade = splineExclusionRadius;
+        celulaGrade = Mathf.Max(5f, chunkSize);
+        if (raioGrade <= 0f) return;
+
+        for (int i = 1; i < pontosSplineCache.Count; i++)
+        {
+            Vector3 a = pontosSplineCache[i - 1], b = pontosSplineCache[i];
+            int x0 = Mathf.FloorToInt((Mathf.Min(a.x, b.x) - raioGrade) / celulaGrade);
+            int x1 = Mathf.FloorToInt((Mathf.Max(a.x, b.x) + raioGrade) / celulaGrade);
+            int z0 = Mathf.FloorToInt((Mathf.Min(a.z, b.z) - raioGrade) / celulaGrade);
+            int z1 = Mathf.FloorToInt((Mathf.Max(a.z, b.z) + raioGrade) / celulaGrade);
+            for (int x = x0; x <= x1; x++)
+                for (int z = z0; z <= z1; z++)
+                {
+                    var c = new Vector2Int(x, z);
+                    if (!gradeSpline.TryGetValue(c, out var lista)) gradeSpline[c] = lista = new List<int>();
+                    lista.Add(i);
+                }
+        }
     }
 
 
@@ -433,6 +465,22 @@ public class ProceduralVegetationSpawner : MonoBehaviour, ILoadingProgress
             return false;
 
         float raioSqr = raio * raio;
+
+        // grade pronta (e montada com este mesmo raio): só os segmentos da célula do ponto
+        if (raioGrade == raio && gradeSpline.Count > 0)
+        {
+            var c = new Vector2Int(Mathf.FloorToInt(pos.x / celulaGrade), Mathf.FloorToInt(pos.z / celulaGrade));
+            if (!gradeSpline.TryGetValue(c, out var segmentos))
+                return false;
+
+            foreach (int i in segmentos)
+            {
+                if (DistanciaSegmentoXZ(pos, pontosSplineCache[i - 1], pontosSplineCache[i]) <= raioSqr)
+                    return true;
+            }
+
+            return false;
+        }
 
         for (int i = 1; i < pontosSplineCache.Count; i++)
         {

@@ -7,6 +7,8 @@ public class RailPieceCulling : MonoBehaviour
 
     private Transform target;
     private Renderer[] renderers;
+    private bool ultimoEstado;
+    private bool jaAplicou;
 
     void Start()
     {
@@ -34,9 +36,18 @@ public class RailPieceCulling : MonoBehaviour
 
         bool visible = distance <= renderDistance;
 
+        // So mexe nos renderers quando o estado muda: estes trilhos estao em lote estatico e
+        // escrever "enabled" em todos a cada quadro custava ~3 ms de CPU, mesmo sem mudar nada.
+        if (jaAplicou && visible == ultimoEstado)
+            return;
+
+        ultimoEstado = visible;
+        jaAplicou = true;
+
         foreach (Renderer renderer in renderers)
         {
-            renderer.enabled = visible;
+            if (renderer != null && renderer.enabled != visible)
+                renderer.enabled = visible;
         }
     }
 }
