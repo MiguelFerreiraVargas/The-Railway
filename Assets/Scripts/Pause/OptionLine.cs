@@ -4,7 +4,7 @@ using UnityEngine.EventSystems;
 
 /// <summary>
 /// Linha de opção no painel: "VOLUME          < 80% >".
-/// Setas esquerda/direita (ou clique) mudam o valor, que é salvo na hora.
+/// Setas do teclado ou clique nas setinhas "<" e ">" mudam o valor, que é salvo na hora.
 /// </summary>
 public class OptionLine : MonoBehaviour, IMoveHandler, IPointerClickHandler, ISubmitHandler
 {
@@ -69,8 +69,29 @@ public class OptionLine : MonoBehaviour, IMoveHandler, IPointerClickHandler, ISu
 
     public void OnPointerClick(PointerEventData eventData)
     {
-        // Clique esquerdo aumenta, clique direito diminui
-        Step(eventData.button == PointerEventData.InputButton.Right ? -1 : +1);
+        if (eventData.button != PointerEventData.InputButton.Left) return;
+        int lado = LadoDaSeta(eventData);
+        if (lado != 0) Step(lado);
+    }
+
+    /// <summary>
+    /// Qual setinha foi clicada: -1 no "<" (e à esquerda do valor), +1 no ">" (e à direita), 0 fora das duas
+    /// (no título). Tela cheia troca clicando em qualquer setinha.
+    /// </summary>
+    private int LadoDaSeta(PointerEventData e)
+    {
+        if (label == null) return +1;
+        label.ForceMeshUpdate();
+        var info = label.textInfo;
+        int menor = label.text.LastIndexOf('<'), maior = label.text.LastIndexOf('>');
+        if (menor < 0 || maior < 0 || maior >= info.characterCount) return +1;
+        var cam = e.pressEventCamera != null ? e.pressEventCamera : e.enterEventCamera;
+        if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(label.rectTransform, e.position, cam, out var local)) return 0;
+        float xMenor = (info.characterInfo[menor].bottomLeft.x + info.characterInfo[menor].topRight.x) * 0.5f;
+        float xMaior = (info.characterInfo[maior].bottomLeft.x + info.characterInfo[maior].topRight.x) * 0.5f;
+        float folga = Mathf.Max(24f, (xMaior - xMenor) * 0.25f);
+        if (local.x < xMenor - folga) return 0;                 // no título: nada
+        return local.x < (xMenor + xMaior) * 0.5f ? -1 : +1;    // metade do "<" diminui, metade do ">" aumenta
     }
 
     public void OnSubmit(BaseEventData eventData)

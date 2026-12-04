@@ -150,7 +150,8 @@ public static class SistemaJogadorBuilder
     private const string CantilPasta = "Assets/Arte/pixilart-frames (1)";
     private const int CantilQuadros = 15;
     private const float PxPainel = 6f;                       // 1 pixel da moldura = 6 px na tela (1080p)
-    private static readonly Vector2 CantoPainel = new Vector2(24f, 24f);
+    // 64 em vez de 24 embaixo: o nome da última fenda (ESTAMINA) ficava cortado na borda da tela
+    private static readonly Vector2 CantoPainel = new Vector2(24f, 64f);
     private static readonly Color FundoJanela = new Color(0.12f, 0.09f, 0.08f, 1f);
 
     /// <summary>
