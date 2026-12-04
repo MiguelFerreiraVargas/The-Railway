@@ -272,9 +272,9 @@ public class OcultarObstaculos : MonoBehaviour
             if (b.max.y < pe + 0.6f) continue;
             // coisa miúda (item, caneca) não vale a pena
             if (b.size.x < 0.5f && b.size.y < 0.5f && b.size.z < 0.5f) continue;
-            // bloco de parede fatiada: folga maior, abre um "buraco" em volta da linha de visão (como no Zomboid)
+            // bloco de parede fatiada: só o que está mesmo na frente (folga pequena, com um pouco mais para não piscar)
             bool fatia = fatias.TryGetValue(r, out var ehFatia) ? ehFatia : (fatias[r] = r.GetComponent<FatiaDeParede>() != null);
-            b.Expand(fatia ? (originais.ContainsKey(r) ? 2.2f : 1.7f) : originais.ContainsKey(r) ? 0.7f : 0.2f);
+            b.Expand(fatia ? (originais.ContainsKey(r) ? 0.9f : 0.45f) : originais.ContainsKey(r) ? 0.7f : 0.2f);
             foreach (var p in pontosAlvo)
             {
                 Vector3 d = p - de;
@@ -317,8 +317,8 @@ public class OcultarObstaculos : MonoBehaviour
         {
             var r = kv.Key; var e = kv.Value;
             if (r == null) { (volta ??= new List<Renderer>()).Add(r); continue; }
-            // bloco de parede fatiada: quase some (corte limpo como no Zomboid, sem "fantasma" de parede)
-            float minimo = deTelhado.Contains(r) ? opacidadeTelhado : fatias.TryGetValue(r, out var f) && f ? 0.07f : deEstrutura.Contains(r) ? opacidadeEstruturas : opacidade;
+            // bloco de parede fatiada: fica bem clarinho (dá para ver o Cândido e ainda se vê onde a parede está)
+            float minimo = deTelhado.Contains(r) ? opacidadeTelhado : fatias.TryGetValue(r, out var f) && f ? 0.25f : deEstrutura.Contains(r) ? opacidadeEstruturas : opacidade;
             bool tampando = agoraT - e.ultimoTampou < segurar;
             float alvoA = tampando ? minimo : 1f;
             e.alfa = Mathf.MoveTowards(e.alfa, alvoA, passo * (1f - minimo));
