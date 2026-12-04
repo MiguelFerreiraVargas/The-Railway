@@ -130,6 +130,15 @@ public static class TremTest
 
             case 2:
                 if (t - marca < 0.4f) break;
+                {
+                    // a câmera pode ter assentado depois da primeira mira: mira de novo e confere no quadro seguinte
+                    var pc = ti.Porta.GetComponent<BoxCollider>().bounds.center;
+                    var antes = PainelDoItem.MouseTeste;
+                    Mouse(pc);
+                    if (antes.HasValue && (antes.Value - PainelDoItem.MouseTeste.Value).magnitude > 2f && t - marca < 1.2f) break;
+                    var raioM = Camera.main.ScreenPointToRay(PainelDoItem.MouseTeste.Value);
+                    log.AppendLine($"  mouse na porta: {PainelDoItem.MouseTeste.Value:F0}; o raio passa por: {string.Join(", ", Physics.RaycastAll(raioM, 80f, ~0, QueryTriggerInteraction.Collide).OrderBy(h => h.distance).Take(6).Select(h => h.collider.name + (h.collider.isTrigger ? "(g)" : "") + " " + h.distance.ToString("0.0")))}");
+                }
                 Check(ModoCamera.Instance.Isometrico, "fora: isométrica (não tem mais primeira pessoa)");
                 Check(PlayerInteractor.Atual is PortaDoTrem, $"mirando a porta da esquerda, perto: SUBIR NO TREM ({Alvo()})");
                 CamTest.Foto("tremtest_1_porta");
@@ -359,14 +368,25 @@ public static class TremTest
                 break;
 
             case 21:
-                if (t - marca > 2.2f && fotoSubida < 3) { CamTest.Foto("tremtest_10_dormindo"); fotoSubida = 3; }
-                if (CamaDoTrem.Dormindo) { if (t - marca > 15f) { Check(false, "acordou"); Fim(); } break; }
+                {
+                    // a tela do sono é overlay: na frente da câmera só para as fotos
+                    var tela = GameObject.Find("Dormindo (tela)");
+                    var cv = tela != null ? tela.GetComponent<Canvas>() : null;
+                    if (cv != null && cv.renderMode != RenderMode.ScreenSpaceCamera) { cv.renderMode = RenderMode.ScreenSpaceCamera; cv.worldCamera = Camera.main; cv.planeDistance = Camera.main.nearClipPlane + 0.05f; }
+                    if (t - marca > 1.8f && fotoSubida < 3) { CamTest.Foto("tremtest_10_escurecendo"); fotoSubida = 3; }
+                    if (t - marca > 6.5f && fotoSubida < 4) { CamTest.Foto("tremtest_11_relogio"); fotoSubida = 4; }
+                    if (t - marca > 10.6f && fotoSubida < 5) { CamTest.Foto("tremtest_12_acordando"); fotoSubida = 5; }
+                }
+                if (CamaDoTrem.Dormindo) { if (t - marca > 20f) { Check(false, "acordou"); Fim(); } break; }
                 {
                     var st = PlayerStats.Instance;
                     Check(st.vida.atual > vidaAntes && st.sanidade.atual > 40f, $"dormir recupera (vida {vidaAntes:0} -> {st.vida.atual:0}, sanidade 40 -> {st.sanidade.atual:0})");
                     Check(fpc.enabled, "acordou e o controle voltou");
+                    Check(CamaDoTrem.UltimoResumo.Contains("VIDA") && CamaDoTrem.UltimoResumo.Contains("FOME"), $"resumo ao acordar: {System.Text.RegularExpressions.Regex.Replace(CamaDoTrem.UltimoResumo, "<.*?>", "")}");
+                    log.AppendLine($"  dormiu em {t - marca:0.0} s");
                     cama.Interagir();
                     Check(!CamaDoTrem.Dormindo, "logo depois: sem sono");
+                    CamTest.Foto("tremtest_13_acordado");
                 }
                 Fim();
                 break;
