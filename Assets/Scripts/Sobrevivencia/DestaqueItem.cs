@@ -33,9 +33,17 @@ public class DestaqueItem : MonoBehaviour
     /// <summary>Coloca o destaque em tudo da cena que dá para usar (menos o trem inteiro, que só desce quem está sentado).</summary>
     public static void Instalar()
     {
+        // contornos esquecidos nos modelos (ex.: as latas do mercadinho vinham com um contorno branco sempre
+        // aceso): o único contorno do jogo é o deste componente, e só com o mouse em cima
+        foreach (var o in FindObjectsByType<Outline>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+            Destroy(o);
         foreach (var i in FindObjectsByType<Interagivel>(FindObjectsInactive.Include, FindObjectsSortMode.None))
-            if (!(i is TremInteragivel) && i.GetComponent<DestaqueItem>() == null)
-                i.gameObject.AddComponent<DestaqueItem>();
+        {
+            if (i is TremInteragivel || i.GetComponent<DestaqueItem>() != null) continue;
+            // portas: o contorno de uma folha fina (ou de vidro) vira um retângulo solto no ar; basta o "[E] ABRIR"
+            if (i is PortaAutomatica || i is PortaTrancada || i is PortaInteragivel) continue;
+            i.gameObject.AddComponent<DestaqueItem>();
+        }
     }
 
     private static Material invisivel;
@@ -74,6 +82,8 @@ public class DestaqueItem : MonoBehaviour
 
     private void Awake()
     {
+        // porta não ganha contorno (mesmo se o componente ficou salvo nela)
+        if (GetComponent<PortaAutomatica>() != null || GetComponent<PortaTrancada>() != null || GetComponent<PortaInteragivel>() != null) { enabled = false; return; }
         if (GetComponentInChildren<Renderer>() == null && !CriarGuia()) { enabled = false; return; }
         // sem o mouse em cima, o objeto não tem componente de contorno nenhum
         // (o QuickOutline desenha o objeto mais duas vezes e troca os materiais ao ligar e desligar)
