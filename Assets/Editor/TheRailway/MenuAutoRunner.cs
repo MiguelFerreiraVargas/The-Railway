@@ -568,6 +568,53 @@ public static class MenuAutoRunner
             return;
         }
 
+        if (command.StartsWith("casazomboid:"))
+        {
+            File.Delete(CommandFile);
+            var zl = new StringBuilder();
+            zl.AppendLine($"comando: {command}  ({DateTime.Now:HH:mm:ss})");
+            try { CasaZomboid.Rodar(command.Substring(12).Trim(), zl); zl.AppendLine("ok"); } catch (Exception e) { zl.AppendLine("ERRO: " + e); Debug.LogException(e); }
+            WriteStatus(zl);
+            return;
+        }
+
+        if (command == "folhamoveis")
+        {
+            File.Delete(CommandFile);
+            var fl2 = new StringBuilder();
+            string V = "Assets/CalebeAssets3D/VNB - Home Set/Prefabs/";
+            var lista = new[] { "Livingroom/Sofa", "Livingroom/Chair 2", "Livingroom/Coffee Table", "Gaming Room/TV 1", "Livingroom/Modern Shelves", "Livingroom/Dining Table", "Livingroom/Chair", "Kitchen/Counter (Connected)", "Kitchen/Counter (Connected - Sink)", "Kitchen/Fridge", "Kitchen/Oven", "Bedroom/2P Bed", "Bedroom/1P Bed", "Bedroom/Bed Table", "Bedroom/Wardrobe", "Bedroom/Drawer 1", "Bathroom/Toilet", "Bathroom/Sink", "Bathroom/Bathtub", "Decoration/Rug Tile", "Decoration/Plant Deco 1", "Decoration/Painting 1", "Building/Windows/Window 1", "Building/Door 1" }.Select(n => V + n + ".prefab").ToArray();
+            try { JogoArrumar.Folha(lista, Path.Combine(Folder, "folha_moveis.png"), fl2); fl2.AppendLine("ok"); } catch (Exception e) { fl2.AppendLine("ERRO: " + e); }
+            WriteStatus(fl2);
+            return;
+        }
+
+        if (command == "casafotos")
+        {
+            File.Delete(CommandFile);
+            CasaFotosTest.Start();
+            return;
+        }
+
+        if (command == "diagpassagem" || command == "diagpassagem:tirar")
+        {
+            File.Delete(CommandFile);
+            var pl = new StringBuilder();
+            pl.AppendLine($"comando: {command}  ({DateTime.Now:HH:mm:ss})");
+            try { JogoArrumar.DiagPassagem(command.EndsWith("tirar"), pl); pl.AppendLine("ok"); } catch (Exception e) { pl.AppendLine("ERRO: " + e); }
+            WriteStatus(pl);
+            return;
+        }
+
+        if (command == "diagmoveis")
+        {
+            File.Delete(CommandFile);
+            var dl2 = new StringBuilder();
+            try { JogoArrumar.DiagMoveis(dl2); dl2.AppendLine("ok"); } catch (Exception e) { dl2.AppendLine("ERRO: " + e); }
+            WriteStatus(dl2);
+            return;
+        }
+
         if (command == "jogoarrumar")
         {
             File.Delete(CommandFile);
