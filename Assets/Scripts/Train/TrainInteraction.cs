@@ -249,7 +249,7 @@ public class TrainInteraction : MonoBehaviour, ISaveState
             float tBloq = EventoFerrovia.ProximoBloqueio(splinePosition, out var evento);
             if (tBloq <= 1f)
             {
-                float margem = 14f;
+                float margem = 10f; // para perto: o obstáculo fica no farol, na frente da locomotiva
                 float metros = (tBloq - splinePosition) * splineLength - margem;
                 float desacel = maxSpeed / Mathf.Max(decelerationTime, 0.01f);
                 float paraFrear = currentSpeed * currentSpeed / (2f * desacel);

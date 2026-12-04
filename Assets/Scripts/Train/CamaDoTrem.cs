@@ -96,6 +96,7 @@ public class CamaDoTrem : Interagivel
     private IEnumerator Dormir()
     {
         Dormindo = true;
+        Cutscene.Entrar();
         var stats = PlayerStats.Instance;
         var fpc = stats != null ? stats.Jogador : FindFirstObjectByType<FirstPersonController>();
         bool fpcAntes = fpc != null && fpc.enabled;
@@ -107,11 +108,11 @@ public class CamaDoTrem : Interagivel
         var tela = MontarTela();
         var som = SomAmbiente();
 
-        // vai até o saco de dormir e deita (enquanto a tela começa a escurecer)
+        // vai até o saco de dormir (anda, sobe no vagão) e deita; só então a tela escurece
         if (fpc != null && corpo != null && LugarDeDeitar(fpc.transform, out var lugar, out var rumo))
         {
             if (cc != null) cc.enabled = false;
-            StartCoroutine(Deitar(fpc.transform, corpo, lugar, rumo));
+            yield return Deitar(fpc.transform, corpo, lugar, rumo);
         }
 
         // 1) o vagão vai escurecendo pelas bordas, ainda dá para ver o lugar por um instante
@@ -196,12 +197,18 @@ public class CamaDoTrem : Interagivel
             // levanta do saco de dormir (deitado -> sentado -> apoiado no joelho -> de pé)
             for (float t = 0f; t < 1f; t += Time.deltaTime / 3.2f) { corpo.Levantar = Mathf.SmoothStep(0f, 1f, t); yield return null; }
             corpo.Levantar = 1f;
-            // desce do vagão para onde estava antes de deitar
-            yield return Ir(fpc.transform, ondeEstava, fpc.transform.rotation, 0.7f);
+            // anda até a beirada, desce do vagão e volta para onde estava antes de deitar
+            if (subiu)
+            {
+                yield return Caminhar(fpc.transform, beiraVagao, 1.2f);
+                yield return Escalar(fpc.transform, corpo, beiraChao);
+            }
+            yield return Caminhar(fpc.transform, ondeEstava);
         }
         if (cc != null && ccAntes) cc.enabled = true;
         if (fpc != null && fpcAntes) fpc.enabled = true;
         Dormindo = false;
+        Cutscene.Sair();
         Narrador.Falar(sonhos[Random.Range(0, sonhos.Length)]);
         yield return new WaitForSeconds(2.6f);
         for (float t = 1f; t > 0f; t -= Time.deltaTime / 0.8f)
@@ -248,24 +255,73 @@ public class CamaDoTrem : Interagivel
 
     private Vector3 ondeEstava;
 
-    // sobe (ou desce) num arco curto, virando para o rumo
-    private static IEnumerator Ir(Transform jogador, Vector3 para, Quaternion rumo, float tempo)
+    private Vector3 beiraChao, beiraVagao;
+    private bool subiu;
+
+    // anda pelo chão (a animação de andar vem do próprio deslocamento), virando para onde vai
+    private static IEnumerator Caminhar(Transform j, Vector3 para, float velocidade = 1.5f)
     {
-        Vector3 p0 = jogador.position; Quaternion r0 = jogador.rotation;
-        float arco = Mathf.Max(0f, Mathf.Abs(para.y - p0.y)) * 0.35f + 0.1f;
+        Vector3 de = j.position;
+        Vector3 d = para - de; d.y = 0f;
+        float dist = d.magnitude;
+        if (dist < 0.05f) { j.position = para; yield break; }
+        var rumo = Quaternion.LookRotation(d / dist, Vector3.up);
+        for (float s = 0f; s < dist; s += Time.deltaTime * velocidade)
+        {
+            var p = Vector3.Lerp(de, para, s / dist);
+            j.SetPositionAndRotation(p, Quaternion.RotateTowards(j.rotation, rumo, 360f * Time.deltaTime));
+            yield return null;
+        }
+        j.position = para;
+    }
+
+    // sobe (ou desce) a lateral do vagão: agacha, impulsiona e passa a perna, sem pular de uma vez
+    private static IEnumerator Escalar(Transform j, CorpoAnimado corpo, Vector3 para, float tempo = 1.1f)
+    {
+        Vector3 de = j.position;
+        bool subindo = para.y > de.y;
         for (float t = 0f; t < 1f; t += Time.deltaTime / tempo)
         {
             float k = Mathf.SmoothStep(0f, 1f, t);
-            jogador.SetPositionAndRotation(Vector3.Lerp(p0, para, k) + Vector3.up * (arco * Mathf.Sin(k * Mathf.PI)), Quaternion.Slerp(r0, rumo, k));
+            // a altura vem antes do avanço quando sobe (apoia e ergue o corpo) e depois quando desce
+            float ky = subindo ? Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(t * 1.5f)) : Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(t * 1.5f - 0.5f));
+            var p = new Vector3(Mathf.Lerp(de.x, para.x, k), Mathf.Lerp(de.y, para.y, ky), Mathf.Lerp(de.z, para.z, k));
+            j.position = p;
+            if (corpo != null) corpo.Levantar = 1f - 0.3f * Mathf.Sin(t * Mathf.PI); // agachado no meio do esforço
             yield return null;
         }
-        jogador.SetPositionAndRotation(para, rumo);
+        j.position = para;
+        if (corpo != null) corpo.Levantar = 1f;
+    }
+
+    // onde ele sobe: a lateral do vagão do lado em que ele está (o primeiro sólido entre ele e o saco)
+    private void AcharBeira(Transform j, Vector3 lugar)
+    {
+        subiu = false;
+        Vector3 alvo = new Vector3(lugar.x, j.position.y, lugar.z);
+        Vector3 d = alvo - j.position; d.y = 0f;
+        float dist = d.magnitude;
+        if (lugar.y - j.position.y < 0.4f || dist < 0.1f) return; // já está em cima (ou no mesmo nível)
+        d /= dist;
+        Vector3 origem = j.position + Vector3.up * 0.5f;
+        if (!Physics.Raycast(origem, d, out var hit, dist + 0.5f, ~0, QueryTriggerInteraction.Ignore)) return;
+        beiraChao = j.position + d * Mathf.Max(0f, hit.distance - 0.4f);
+        beiraVagao = new Vector3(hit.point.x, lugar.y, hit.point.z) + d * 0.45f;
+        subiu = true;
     }
 
     private IEnumerator Deitar(Transform jogador, CorpoAnimado corpo, Vector3 lugar, Quaternion rumo)
     {
         ondeEstava = jogador.position;
-        yield return Ir(jogador, lugar, rumo, 0.7f);
+        AcharBeira(jogador, lugar);
+        if (subiu)
+        {
+            yield return Caminhar(jogador, beiraChao);
+            yield return Escalar(jogador, corpo, beiraVagao);
+        }
+        yield return Caminhar(jogador, lugar, 1.2f);
+        // vira para o comprimento do saco antes de deitar
+        for (float t = 0f; t < 1f; t += Time.deltaTime / 0.35f) { jogador.rotation = Quaternion.Slerp(jogador.rotation, rumo, t); yield return null; }
         jogador.SetPositionAndRotation(lugar, rumo);
         // de pé -> apoiado no joelho -> sentado -> deitado
         for (float t = 0f; t < 1f; t += Time.deltaTime / 2.6f) { corpo.Levantar = 1f - Mathf.SmoothStep(0f, 1f, t); yield return null; }
