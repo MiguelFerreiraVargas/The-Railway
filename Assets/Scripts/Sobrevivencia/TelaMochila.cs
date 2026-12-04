@@ -81,7 +81,7 @@ public class TelaMochila : MonoBehaviour
 
     private void Update()
     {
-        bool bloqueado = PauseMenu.IsPaused || Leitura.Aberta || MapaDoMundo.Aberto || (PlayerStats.Instance != null && PlayerStats.Instance.Morto);
+        bool bloqueado = Cutscene.Ativa || PauseMenu.IsPaused || Leitura.Aberta || MapaDoMundo.Aberto || (PlayerStats.Instance != null && PlayerStats.Instance.Morto);
         var kb = Keyboard.current;
         // o Tab é da roda de armas quando ela existe (toque: mochila; segurar: armas)
         bool tab = kb != null && kb[tecla].wasPressedThisFrame && RodaDeArmas.Instance == null;
@@ -109,6 +109,7 @@ public class TelaMochila : MonoBehaviour
     {
         if (abrir == Aberta) return;
         Aberta = abrir;
+        SonsDoMundo.Tocar2D(SonsDoMundo.Ziper, 0.4f);
         grupo.blocksRaycasts = abrir; grupo.interactable = abrir;
         if (inputs == null) inputs = FindFirstObjectByType<StarterAssetsInputs>();
         bool iso = ModoCamera.Instance != null && ModoCamera.Instance.Isometrico;

@@ -77,8 +77,12 @@ public class MapaDoMundo : MonoBehaviour
 
     private void Update()
     {
-        bool bloqueado = PauseMenu.IsPaused || Leitura.Aberta;
-        if (!bloqueado && Keyboard.current != null && Keyboard.current[tecla].wasPressedThisFrame) alvo = alvo > 0.5f ? 0f : 1f;
+        bool bloqueado = Cutscene.Ativa || PauseMenu.IsPaused || Leitura.Aberta;
+        if (!bloqueado && Keyboard.current != null && Keyboard.current[tecla].wasPressedThisFrame)
+        {
+            alvo = alvo > 0.5f ? 0f : 1f;
+            SonsDoMundo.Tocar2D(SonsDoMundo.Papel, 0.5f);
+        }
         if (bloqueado) alvo = 0f;
         Aberto = alvo > 0.5f;
 
@@ -429,7 +433,8 @@ public class MapaDoMundo : MonoBehaviour
         float x0 = 170f;
         var moldura = NovoRect("Moldura", raiz.transform, new Vector2(tamanho + 30f, tamanho + 30f));
         moldura.anchoredPosition = new Vector2(x0, 0f);
-        moldura.gameObject.AddComponent<Image>().color = new Color(0.2f, 0.14f, 0.08f);
+        moldura.localEulerAngles = new Vector3(0f, 0f, -1.2f); // papel solto em cima da mesa, não um painel
+        moldura.gameObject.AddComponent<Image>().color = new Color(0.2f, 0.14f, 0.08f, 0.55f);
         var borda = NovoRect("Borda", moldura, new Vector2(tamanho + 14f, tamanho + 14f));
         borda.gameObject.AddComponent<Image>().color = new Color(0.78f, 0.7f, 0.52f);
 
@@ -470,6 +475,11 @@ public class MapaDoMundo : MonoBehaviour
         var contornoJog = marcaJogador.gameObject.AddComponent<UnityEngine.UI.Outline>();
         contornoJog.effectColor = Color.white; contornoJog.effectDistance = new Vector2(1.5f, 1.5f);
 
+        // o papel gasto por cima de tudo: dobras, manchas, bordas sujas (as marcas ficam "no" papel)
+        var desgaste = NovoRect("Desgaste", areaMapa, new Vector2(tamanho, tamanho));
+        var id = desgaste.gameObject.AddComponent<RawImage>();
+        id.texture = Desgaste(512); id.raycastTarget = false;
+
         rodape = NovoTexto("Rodape", moldura, "", 19f, TextAlignmentOptions.Center, CorTextoFraco);
         rodape.rectTransform.anchoredPosition = new Vector2(0f, -tamanho * 0.5f - 34f);
         rodape.rectTransform.sizeDelta = new Vector2(tamanho + 100f, 26f);
@@ -480,14 +490,24 @@ public class MapaDoMundo : MonoBehaviour
     // painel à esquerda: título, o que falta e o que cada marca quer dizer
     private void Legenda(Transform raiz, float direita)
     {
-        var painel = NovoRect("Legenda", raiz, new Vector2(400f, tamanho));
+        // um bilhete de papel pautado preso do lado do mapa, escrito a tinta (não um painel de interface)
+        var bilhete = NovoRect("Bilhete", raiz, new Vector2(440f, tamanho * 0.9f));
+        bilhete.pivot = new Vector2(1f, 0.5f);
+        bilhete.anchoredPosition = new Vector2(direita + 34f, -8f);
+        bilhete.localEulerAngles = new Vector3(0f, 0f, 1.8f);
+        var ibl = bilhete.gameObject.AddComponent<RawImage>();
+        ibl.texture = PapelPautado(256, 512); ibl.color = new Color(0.93f, 0.88f, 0.74f);
+        var painel = NovoRect("Legenda", bilhete, new Vector2(400f, tamanho));
         painel.pivot = new Vector2(1f, 0.5f);
-        painel.anchoredPosition = new Vector2(direita, 0f);
-        float y = tamanho * 0.5f - 20f;
+        painel.anchoredPosition = new Vector2(220f - 20f, 0f);
+        float y = tamanho * 0.45f - 62f; // abaixo da beirada rasgada do bilhete
+        var CorTexto = MapaDoMundo.CorTinta;                                   // tinta
+        var CorTextoFraco = new Color(0.36f, 0.27f, 0.18f);                   // lápis
 
-        var titulo = NovoTexto("Titulo", painel, "MAPA DA FERROVIA", 34f, TextAlignmentOptions.Left, CorTexto);
-        Por(titulo.rectTransform, y, 400f, 40f); titulo.fontStyle = FontStyles.Bold; y -= 36f;
+        var titulo = NovoTexto("Titulo", painel, "Mapa da ferrovia", 34f, TextAlignmentOptions.Left, CorTexto);
+        Por(titulo.rectTransform, y, 400f, 40f); titulo.fontStyle = FontStyles.Bold | FontStyles.Italic; y -= 36f;
         var sub = NovoTexto("Sub", painel, "anotado pelo Cândido", 18f, TextAlignmentOptions.Left, CorTextoFraco);
+        sub.fontStyle = FontStyles.Italic;
         Por(sub.rectTransform, y, 400f, 24f); y -= 50f;
 
         faltaTrilho = NovoTexto("Falta", painel, "", 22f, TextAlignmentOptions.Left, CorTexto);
@@ -529,8 +549,13 @@ public class MapaDoMundo : MonoBehaviour
         var aviso = NovoTexto("Aviso", painel, "flores violeta: não chegue perto sem máscara", 16f, TextAlignmentOptions.Left, new Color(0.78f, 0.6f, 0.95f));
         Por(aviso.rectTransform, y, 400f, 22f); y -= 50f;
 
-        var fechar = NovoTexto("Fechar", painel, $"[{tecla}] fechar o mapa", 18f, TextAlignmentOptions.Left, CorTextoFraco);
-        Por(fechar.rectTransform, -tamanho * 0.5f + 20f, 400f, 24f);
+        foreach (var t in painel.GetComponentsInChildren<TMP_Text>(true)) if (t.fontStyle == FontStyles.Normal) t.fontStyle = FontStyles.Italic;
+        // a dica de fechar fica fora do bilhete, discreta
+        var fechar = NovoTexto("Fechar", raiz, $"[{tecla}] fechar o mapa", 18f, TextAlignmentOptions.Left, MapaDoMundo.CorTextoFraco);
+        fechar.rectTransform.anchorMin = fechar.rectTransform.anchorMax = new Vector2(0f, 0f);
+        fechar.rectTransform.pivot = new Vector2(0f, 0f);
+        fechar.rectTransform.sizeDelta = new Vector2(400f, 24f);
+        fechar.rectTransform.anchoredPosition = new Vector2(40f, 30f);
     }
 
     private static void Por(RectTransform rt, float y, float largura, float altura)
@@ -545,7 +570,7 @@ public class MapaDoMundo : MonoBehaviour
     private void Grade()
     {
         var camada = NovoRect("Grade", areaMapa, new Vector2(tamanho, tamanho));
-        var cor = new Color(CorTinta.r, CorTinta.g, CorTinta.b, 0.13f);
+        var cor = new Color(CorTinta.r, CorTinta.g, CorTinta.b, 0.05f); // grade quase apagada (é papel, não tela)
         for (float m = 100f; m < mundoTamanho.x; m += 100f)
         {
             float x = (m / mundoTamanho.x - 0.5f) * tamanho;
@@ -622,6 +647,70 @@ public class MapaDoMundo : MonoBehaviour
     }
 
     // ------------------------------------------------------------ desenhos simples
+
+    // dobras (em três na largura, duas na altura), manchas de café, sujeira nas bordas e pintinhas
+    private static Texture2D Desgaste(int n)
+    {
+        var tex = new Texture2D(n, n, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp, name = "Mapa desgaste" };
+        var px = new Color[n * n];
+        var r = new System.Random(77);
+        var marrom = new Color(0.33f, 0.2f, 0.08f);
+        var manchas = new[] { (new Vector2(0.78f, 0.22f), 0.085f), (new Vector2(0.18f, 0.7f), 0.06f), (new Vector2(0.62f, 0.86f), 0.045f) };
+        for (int y = 0; y < n; y++)
+            for (int x = 0; x < n; x++)
+            {
+                float u = (x + 0.5f) / n, v = (y + 0.5f) / n;
+                float a = 0f; Color c = marrom;
+                // bordas: mais sujo e escuro perto da beirada, um pouco irregular
+                float borda = Mathf.Min(Mathf.Min(u, 1f - u), Mathf.Min(v, 1f - v));
+                float ruido = Mathf.PerlinNoise(u * 9f, v * 9f);
+                a = Mathf.Max(a, Mathf.Clamp01(1f - borda / (0.06f + 0.04f * ruido)) * 0.45f);
+                // dobras: uma linha escura com uma clara do lado
+                foreach (float d in new[] { 1f / 3f, 2f / 3f })
+                {
+                    float dx = Mathf.Abs(u - d) * n;
+                    if (dx < 1.2f) { a = Mathf.Max(a, 0.22f); }
+                    else if (dx < 3f && u > d) { c = Color.Lerp(c, new Color(1f, 0.97f, 0.85f), 0.8f); a = Mathf.Max(a, 0.12f); }
+                }
+                float dy = Mathf.Abs(v - 0.5f) * n;
+                if (dy < 1.2f) a = Mathf.Max(a, 0.22f);
+                // manchas de café: anel mais escuro na borda da mancha
+                foreach (var (centro, raio) in manchas)
+                {
+                    float dist = Vector2.Distance(new Vector2(u, v), centro) / raio;
+                    float anel = Mathf.Exp(-Mathf.Pow((dist - 1f) * 9f, 2f)) * 0.3f + (dist < 1f ? 0.06f : 0f);
+                    a = Mathf.Max(a, anel * (0.7f + 0.3f * Mathf.PerlinNoise(u * 40f, v * 40f)));
+                }
+                // pintinhas e manchinhas do tempo
+                if (r.NextDouble() < 0.0015) a = Mathf.Max(a, 0.35f);
+                a = Mathf.Max(a, Mathf.Clamp01(Mathf.PerlinNoise(u * 22f + 3f, v * 22f) - 0.62f) * 0.35f);
+                px[y * n + x] = new Color(c.r, c.g, c.b, a);
+            }
+        tex.SetPixels(px); tex.Apply();
+        return tex;
+    }
+
+    // papel de caderno: linhas azuis claras, a margem vermelha e a beirada de cima rasgada
+    private static Texture2D PapelPautado(int w, int h)
+    {
+        var tex = new Texture2D(w, h, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp, name = "Bilhete" };
+        var px = new Color[w * h];
+        for (int y = 0; y < h; y++)
+            for (int x = 0; x < w; x++)
+            {
+                float u = (x + 0.5f) / w, v = (y + 0.5f) / h;
+                Color c = Color.white;
+                if (y % 22 == 0 && v < 0.93f) c = Color.Lerp(c, new Color(0.55f, 0.68f, 0.85f), 0.55f);
+                if (Mathf.Abs(x - w * 0.12f) < 1f) c = Color.Lerp(c, new Color(0.85f, 0.35f, 0.3f), 0.6f);
+                c = Color.Lerp(c, new Color(0.8f, 0.72f, 0.55f), Mathf.PerlinNoise(u * 6f, v * 6f) * 0.25f);
+                // beirada de cima rasgada
+                float rasgo = 0.965f + 0.02f * Mathf.PerlinNoise(u * 30f, 0.5f) + 0.01f * Mathf.Sin(u * 90f);
+                float a = v > rasgo ? 0f : 1f;
+                px[y * w + x] = new Color(c.r, c.g, c.b, a);
+            }
+        tex.SetPixels(px); tex.Apply();
+        return tex;
+    }
 
     private static Sprite Circulo()
     {
