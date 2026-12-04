@@ -30,6 +30,8 @@ public class ModoCamera : MonoBehaviour
 
     /// <summary>Só para testes automáticos: substitui o WASD (mesmo formato do input).</summary>
     public static Vector2? MoverTeste;
+    /// <summary>Enquanto true o corpo não anda nem vira (ex.: o Cândido levantando do chão no prólogo).</summary>
+    public static bool Travado;
     public Modo Atual { get; private set; }
     public bool Isometrico => Atual == Modo.Isometrico;
 
@@ -146,7 +148,7 @@ public class ModoCamera : MonoBehaviour
         bool sentado = false;
         foreach (var t in trens) if (t != null && t.IsInsideTrain) { sentado = true; break; }
 
-        if (cru.sqrMagnitude < 0.01f || fpc == null || !fpc.enabled || sentado)
+        if (cru.sqrMagnitude < 0.01f || fpc == null || !fpc.enabled || sentado || Travado)
         {
             inputs.move = Vector2.zero;
             return;

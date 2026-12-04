@@ -50,6 +50,18 @@ public class CorpoAnimado : MonoBehaviour
     public float Gritar { get; set; }
     private float canela = 0.45f;
 
+    /// <summary>Prólogo, acordando: 0 = deitado de costas, ~0,38 sentado, ~0,72 agachado, 1 = de pé (normal).</summary>
+    public float Levantar { get; set; } = 1f;
+    /// <summary>Mão esquerda na testa (dor de cabeça), 0 a 1.</summary>
+    public float MaoNaCabeca { get; set; }
+    /// <summary>Tontura: o tronco e a cabeça balançam devagar, meio caídos (0 a 1).</summary>
+    public float Tonto { get; set; }
+
+    // medidas do corpo em pé (no espaço do pai, chão em y = 0)
+    private Vector3 quadril0;
+    private float coxaComp, canelaComp, tornozelo0, peFrente0, peEx0, peDx0;
+    private Quaternion rotModelo;
+
     /// <summary>Arma na mão ("" = nenhuma): muda a pose de carregar.</summary>
     public string Arma { get; set; } = "";
     public Transform MaoEsquerda { get; private set; }
@@ -99,6 +111,18 @@ public class CorpoAnimado : MonoBehaviour
         bind = new Quaternion[ossos.Length];
         for (int i = 0; i < ossos.Length; i++) if (ossos[i] != null) bind[i] = ossos[i].localRotation;
         posModelo = transform.localPosition;
+        rotModelo = transform.localRotation;
+        var pai = transform.parent;
+        if (pai != null && coxaE != null && coxaD != null && canelaE != null && peE != null && peD != null)
+        {
+            quadril0 = pai.InverseTransformPoint((coxaE.position + coxaD.position) * 0.5f);
+            coxaComp = Vector3.Distance(coxaE.position, canelaE.position);
+            canelaComp = Vector3.Distance(canelaE.position, peE.position);
+            Vector3 pe = pai.InverseTransformPoint(peE.position), pd = pai.InverseTransformPoint(peD.position);
+            tornozelo0 = (pe.y + pd.y) * 0.5f;
+            peFrente0 = (pe.z + pd.z) * 0.5f - quadril0.z;
+            peEx0 = pe.x; peDx0 = pd.x;
+        }
         // modelos em pose de T (Mixamo): quanto girar cada braço para ele ficar caído ao lado do corpo
         quedaE = Queda(bracoE, antebracoE, 1f);
         quedaD = Queda(bracoD, antebracoD, -1f);
@@ -196,6 +220,29 @@ public class CorpoAnimado : MonoBehaviour
         for (int i = 0; i < ossos.Length; i++) if (ossos[i] != null) ossos[i].localRotation = bind[i];
         float aj0 = Ajoelhar;
 
+        // Acordando (prólogo): o corpo inteiro gira em volta do quadril (deitado -> sentado) e o quadril
+        // sobe do chão até a altura de pé; as pernas são plantadas no chão por IK no fim do quadro
+        bool acordando = Levantar < 0.999f && transform.parent != null && coxaComp > 0f;
+        float k1 = 1f, k2 = 1f, k3 = 1f;
+        Vector3 basePos = posModelo;
+        if (acordando)
+        {
+            float u = Mathf.Clamp01(Levantar);
+            k1 = Suave(Mathf.InverseLerp(0.12f, 0.38f, u)); // senta
+            k2 = Suave(Mathf.InverseLerp(0.48f, 0.72f, u)); // agacha
+            k3 = Suave(Mathf.InverseLerp(0.72f, 1f, u));    // fica de pé
+            float giro = -90f * (1f - k1);
+            float h = Mathf.Lerp(Mathf.Lerp(alturaSentado + 0.1f * (1f - k1), Mathf.Max(0.42f, quadril0.y * 0.5f), k2), quadril0.y, k3);
+            // o quadril anda para a frente até ficar em cima dos pés (que não escorregam do sentado em diante)
+            float perna = coxaComp + canelaComp;
+            float z = Mathf.Lerp(Mathf.Lerp(peFrente0 - 0.62f * perna, peFrente0 - 0.16f, k2), 0f, k3);
+            var R = Quaternion.AngleAxis(giro, Vector3.right);
+            var pivo = new Vector3(quadril0.x, h, quadril0.z + z);
+            transform.localRotation = R * rotModelo;
+            basePos = pivo + R * (posModelo - quadril0);
+        }
+        else if (transform.localRotation != rotModelo) transform.localRotation = rotModelo;
+
         Vector3 dir = raiz.right, frente = raiz.forward;
         Girar(bracoE, frente, quedaE);
         Girar(bracoD, frente, quedaD);
@@ -268,10 +315,10 @@ public class CorpoAnimado : MonoBehaviour
         float curvaInclina = Mathf.Clamp(-virada * 0.025f, -9f, 9f) * Mathf.Lerp(0.4f, 1f, r) * m;
         Girar(spine, frente, curvaInclina);
         Girar(head, frente, -curvaInclina * 0.6f);
-        Girar(spine, dir, -Mathf.Clamp(arranque * 0.9f, -6f, 6f) * m);
+        Girar(spine, dir, Mathf.Clamp(arranque * 0.9f, -6f, 6f) * m);
 
         // Parado: o peso passa devagar de uma perna para a outra e a cabeça olha em volta
-        float parado = 1f - m;
+        float parado = (1f - m) * k3;
         if (parado > 0.01f && aj0 < 0.01f)
         {
             float peso = Mathf.Sin(Time.time * 0.55f);
@@ -285,12 +332,12 @@ public class CorpoAnimado : MonoBehaviour
         float respira = Mathf.Sin(Time.time * 1.5f) * (1f - m);
         Girar(pelvis, Vector3.up, -4f * s * m);
         Girar(pelvis, frente, 2f * s * m);
-        Girar(spine, dir, -inclinarCorrer * r * m);
+        Girar(spine, dir, inclinarCorrer * r * m);
         Girar(spine, Vector3.up, 3f * s * m - 7f * gesto);
         Girar(chest, dir, -1f * respira);
         // a cabeça compensa o tronco: olha para a frente sem balançar
         Girar(head, Vector3.up, -2f * s * m + 4f * gesto);
-        Girar(head, dir, inclinarCorrer * 0.6f * r * m);
+        Girar(head, dir, -inclinarCorrer * 0.6f * r * m);
 
         // Cena final: de joelhos, curvado, mãos no rosto, soluçando; no grito, cabeça para trás e braços abertos
         float aj = Suave(Ajoelhar), gr = Suave(Gritar) * aj;
@@ -315,13 +362,104 @@ public class CorpoAnimado : MonoBehaviour
             Girar(antebracoE, dir, -12f * gr); Girar(antebracoD, dir, -12f * gr);
         }
 
+        if (acordando)
+        {
+            // tronco: curvado sentado, mais ainda agachado (empurrando o joelho), reto de pé
+            float curva = Mathf.Lerp(Mathf.Lerp(18f * k1, 36f, k2), 0f, k3);
+            Girar(spine, dir, curva * 0.7f);
+            Girar(chest, dir, curva * 0.3f);
+            Girar(head, dir, Mathf.Lerp(Mathf.Lerp(12f * k1, 6f, k2), 0f, k3));
+            // deitado, a cabeça fica caída para o lado
+            Girar(head, transform.TransformDirection(Quaternion.Inverse(rotModelo) * Vector3.up), 28f * (1f - k1));
+            // mão direita: apoiada no chão atrás (sentado) -> no joelho (agachado) -> solta
+            float apoio = k1 * (1f - k2), joelhoMao = k2 * (1f - k3);
+            Girar(bracoD, dir, 26f * apoio - 42f * joelhoMao);
+            Girar(antebracoD, dir, -30f * joelhoMao);
+        }
+        if (Tonto > 0.01f)
+        {
+            // tonto: o tronco e a cabeça oscilam devagar, a cabeça meio caída
+            float tt = Time.time, td = Tonto * k3;
+            Girar(spine, frente, 3.5f * td * Mathf.Sin(tt * 1.7f));
+            Girar(spine, dir, 2.5f * td * (0.5f + 0.5f * Mathf.Sin(tt * 1.1f)));
+            Girar(head, frente, -4.5f * td * Mathf.Sin(tt * 1.7f + 0.6f));
+            Girar(head, dir, 7f * td);
+        }
+
         // Dedos fechados em volta do cabo (a esquerda só com o rifle)
         FecharMao(MaoDireita, dedosD, polegarD1, polegarD2, segurar);
         FecharMao(MaoEsquerda, dedosE, polegarE1, polegarE2, rifle);
 
         // Sobe e desce a cada passo, numa onda suave (dois picos por ciclo)
         float pulo = Mathf.Cos(2f * fase) * 0.5f * Mathf.Lerp(0.018f, 0.035f, r) * m;
-        transform.localPosition = posModelo + new Vector3(0f, pulo + respira * 0.004f - canela * 1.1f * Suave(Ajoelhar), 0f);
+        transform.localPosition = basePos + new Vector3(0f, pulo + respira * 0.004f * k3 - canela * 1.1f * Suave(Ajoelhar), 0f);
+
+        if (acordando)
+        {
+            // pés no chão: esticados (deitado) -> joelhos dobrados (sentado) -> embaixo do quadril
+            var pai = transform.parent;
+            float perna = coxaComp + canelaComp;
+            float hq = pai.InverseTransformPoint((coxaE.position + coxaD.position) * 0.5f).y;
+            float esticada = Mathf.Sqrt(Mathf.Max(0.01f, perna * perna * 0.96f - (hq - tornozelo0) * (hq - tornozelo0)));
+            float zq = pai.InverseTransformPoint((coxaE.position + coxaD.position) * 0.5f).z;
+            float f = Mathf.Lerp(Mathf.Lerp(esticada, 0.62f * perna, k1), 0.16f, k2);
+            float zPe = Mathf.Lerp(zq + f, quadril0.z + peFrente0, k3);
+            // o joelho aponta para a frente e um pouco para fora (senão os joelhos se cruzam)
+            Vector3 fr = pai.forward, lado = pai.right;
+            float sE = Mathf.Sign(peEx0 - quadril0.x), sD = Mathf.Sign(peDx0 - quadril0.x);
+            Perna(coxaE, canelaE, peE, pai.TransformPoint(new Vector3(peEx0, tornozelo0, zPe)), k1, dir, coxaE.position + fr * 0.6f + lado * (sE * 0.15f));
+            Perna(coxaD, canelaD, peD, pai.TransformPoint(new Vector3(peDx0, tornozelo0, zPe)), k1, dir, coxaD.position + fr * 0.6f + lado * (sD * 0.15f));
+        }
+
+        // mão na testa (dor de cabeça), por IK, misturada com a pose
+        if (MaoNaCabeca > 0.01f && head != null && spine != null && bracoE != null && antebracoE != null)
+        {
+            Quaternion b0 = bracoE.rotation, a0 = antebracoE.rotation;
+            Vector3 cima = (head.position - spine.position).normalized;
+            Vector3 frenteC = Vector3.ProjectOnPlane(transform.TransformDirection(Quaternion.Inverse(rotModelo) * Vector3.forward), cima).normalized;
+            Vector3 lado = Vector3.Cross(cima, frenteC).normalized; // direita do corpo
+            Vector3 alvo = head.position + cima * testaAltura + frenteC * testaFrente - lado * 0.03f;
+            Vector3 dica = bracoE.position - lado * 0.35f + frenteC * 0.25f - cima * 0.1f;
+            MaoEsquerdaEm(alvo, dica);
+            float w = Suave(MaoNaCabeca);
+            bracoE.rotation = Quaternion.Slerp(b0, bracoE.rotation, w);
+            antebracoE.rotation = Quaternion.Slerp(a0, antebracoE.rotation, w);
+        }
+    }
+
+    [Header("Acordar (prólogo)")]
+    [Tooltip("Altura da junta do quadril sentado no chão (m).")]
+    public float alturaSentado = 0.17f;
+    [Tooltip("Onde a mão encosta na testa, a partir do osso da cabeça (m).")]
+    public float testaAltura = 0.1f, testaFrente = 0.11f;
+
+    // IK de duas juntas da perna: dobra o joelho até a distância certa e aponta a coxa para o alvo;
+    // "plantar" deixa o pé chato no chão
+    private void Perna(Transform coxa, Transform canelaT, Transform pe, Vector3 alvo, float plantar, Vector3 dir, Vector3 dica)
+    {
+        if (coxa == null || canelaT == null || pe == null) return;
+        float a = coxaComp, b = canelaComp;
+        float d = Mathf.Clamp(Vector3.Distance(coxa.position, alvo), Mathf.Abs(a - b) + 0.02f, a + b - 0.002f);
+        float quer = Mathf.Acos(Mathf.Clamp((a * a + b * b - d * d) / (2f * a * b), -1f, 1f)) * Mathf.Rad2Deg;
+        // o joelho do rig não dobra exatamente em volta do "direita": corrige em algumas voltas
+        for (int i = 0; i < 6; i++)
+        {
+            float atual = Vector3.Angle(coxa.position - canelaT.position, pe.position - canelaT.position);
+            if (Mathf.Abs(atual - quer) < 0.5f) break;
+            Girar(canelaT, dir, atual - quer);
+        }
+        coxa.rotation = Quaternion.FromToRotation(pe.position - coxa.position, alvo - coxa.position) * coxa.rotation;
+        // gira a perna inteira em volta da linha quadril-tornozelo até o joelho ficar do lado da "dica"
+        Vector3 eixo = (alvo - coxa.position).normalized;
+        Vector3 jo = Vector3.ProjectOnPlane(canelaT.position - coxa.position, eixo);
+        Vector3 qu = Vector3.ProjectOnPlane(dica - coxa.position, eixo);
+        if (jo.sqrMagnitude > 1e-5f && qu.sqrMagnitude > 1e-5f)
+            coxa.rotation = Quaternion.AngleAxis(Vector3.SignedAngle(jo, qu, eixo), eixo) * coxa.rotation;
+        if (plantar > 0.01f)
+        {
+            float ang = Vector3.SignedAngle(Vector3.down, pe.position - canelaT.position, dir);
+            Girar(pe, dir, -ang * plantar);
+        }
     }
 
     // dobra os dedos em volta do eixo que atravessa os nós dos dedos (do dedo para o polegar)

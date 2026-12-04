@@ -4,8 +4,8 @@ using UnityEngine;
 using UnityEngine.Rendering;
 
 /// <summary>
-/// Abertura do prólogo: o Cândido acorda com a visão turva, piscando, com dor de
-/// cabeça, e anda tonto por um tempo. O jogador controla a câmera o tempo todo;
+/// Abertura do prólogo: o Cândido acorda deitado no chão com a visão turva, piscando,
+/// senta com a mão na testa, levanta devagar apoiado no joelho e anda tonto por um tempo. O jogador controla a câmera o tempo todo;
 /// a tontura só soma um balanço leve em forma de "∞" por cima do que o jogador faz.
 /// Começa com fome, sede e higiene baixas. Não roda se o jogo veio de um save.
 /// </summary>
@@ -17,6 +17,13 @@ public class AcordarSequencia : MonoBehaviour
     [SerializeField] private Volume volumeTontura;       // turvo, aberração, distorção
     [SerializeField] private float duracaoTontura = 20f;
     [SerializeField] private float velocidadeTonto = 1.7f;
+
+    [Header("Levantando do chão (segundos)")]
+    [SerializeField] private float tempoDeitado = 0.7f;
+    [SerializeField] private float tempoSentar = 1.6f;
+    [SerializeField] private float tempoSentado = 1.1f;
+    [SerializeField] private float tempoAgachar = 1.3f;
+    [SerializeField] private float tempoFicarDePe = 1.5f;
 
     [Header("Balanço em \"∞\" (graus e segundos por volta)")]
     [SerializeField] private float amplitude = 1.6f;
@@ -36,6 +43,7 @@ public class AcordarSequencia : MonoBehaviour
     private bool pular;
     private FirstPersonController fpc;
     private float inicioBalanco;
+    private CorpoAnimado corpo;
 
     // o que foi escrito na câmera no último quadro (para nunca acumular)
     private Transform cam;
@@ -48,6 +56,42 @@ public class AcordarSequencia : MonoBehaviour
         Tontura = pular ? 0f : 1f;
         if (olhos != null) olhos.alpha = pular ? 0f : 1f;
         if (volumeTontura != null) volumeTontura.weight = pular ? 0f : 1f;
+        if (!pular) { ModoCamera.Travado = true; Deitar(); }
+    }
+
+    // o corpo começa deitado de costas no chão
+    private void Deitar()
+    {
+        if (corpo == null)
+        {
+            var jogador = GameObject.FindGameObjectWithTag("Player");
+            if (jogador != null) corpo = jogador.GetComponentInChildren<CorpoAnimado>(true);
+        }
+        if (corpo != null) { corpo.Levantar = 0f; corpo.Tonto = 1f; }
+    }
+
+    private IEnumerator Corpo(float de, float para, float tempo)
+    {
+        float t = 0f;
+        while (t < tempo)
+        {
+            t += Time.deltaTime;
+            if (corpo != null) corpo.Levantar = Mathf.Lerp(de, para, Mathf.SmoothStep(0f, 1f, t / tempo));
+            yield return null;
+        }
+        if (corpo != null) corpo.Levantar = para;
+    }
+
+    private IEnumerator Mao(float para, float tempo)
+    {
+        float de = corpo != null ? corpo.MaoNaCabeca : 0f, t = 0f;
+        while (t < tempo)
+        {
+            t += Time.deltaTime;
+            if (corpo != null) corpo.MaoNaCabeca = Mathf.Lerp(de, para, Mathf.SmoothStep(0f, 1f, t / tempo));
+            yield return null;
+        }
+        if (corpo != null) corpo.MaoNaCabeca = para;
     }
 
     private IEnumerator Start()
@@ -59,6 +103,7 @@ public class AcordarSequencia : MonoBehaviour
 
         PlayerStats.Instance?.DefinirFracoes(vida, fome, sede, higiene, sanidade);
 
+        Deitar(); // o corpo pode ter sido trocado depois do Awake
         fpc = FindFirstObjectByType<FirstPersonController>();
         float move = 4f, sprint = 6f;
         if (fpc != null)
@@ -79,7 +124,16 @@ public class AcordarSequencia : MonoBehaviour
         yield return Olhos(0.25f, 0.85f, 0.4f);
         yield return Olhos(0.85f, 0f, 2.2f);
 
+        // Deitado no chão: senta com a mão na testa, apoia no joelho e fica de pé
+        yield return new WaitForSeconds(tempoDeitado);
+        StartCoroutine(Mao(1f, tempoSentar * 0.6f));
+        yield return Corpo(0f, 0.38f, tempoSentar);
         Narrador.Falar("Nossa... que dor de cabeça.");
+        yield return new WaitForSeconds(tempoSentado);
+        yield return Corpo(0.38f, 0.72f, tempoAgachar);
+        yield return Corpo(0.72f, 1f, tempoFicarDePe);
+        StartCoroutine(Mao(0f, 0.9f));
+        ModoCamera.Travado = false;
         GameFlags.Set(Flag);
         Narrador.Falar("Que sede... minha boca tá seca. Preciso achar água.");
 
@@ -90,6 +144,7 @@ public class AcordarSequencia : MonoBehaviour
             t += Time.deltaTime;
             Tontura = 1f - Mathf.Clamp01(t / duracaoTontura);
             if (volumeTontura != null) volumeTontura.weight = Tontura;
+            if (corpo != null) corpo.Tonto = Tontura;
             if (fpc != null)
             {
                 fpc.MoveSpeed = Mathf.Lerp(move, velocidadeTonto, Tontura);
@@ -99,6 +154,7 @@ public class AcordarSequencia : MonoBehaviour
         }
 
         Tontura = 0f;
+        if (corpo != null) corpo.Tonto = 0f;
         if (volumeTontura != null) volumeTontura.weight = 0f;
         if (fpc != null) { fpc.MoveSpeed = move; fpc.SprintSpeed = sprint; }
         Narrador.Falar("Melhor. Bem melhor.");
@@ -152,5 +208,7 @@ public class AcordarSequencia : MonoBehaviour
             cam.localRotation = ultimoEscrito * Quaternion.Inverse(ultimoOffset);
         escreveu = false;
         Tontura = 0f;
+        ModoCamera.Travado = false;
+        if (corpo != null) { corpo.Levantar = 1f; corpo.MaoNaCabeca = 0f; corpo.Tonto = 0f; }
     }
 }
