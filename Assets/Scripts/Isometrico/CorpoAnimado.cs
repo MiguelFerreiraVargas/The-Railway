@@ -64,6 +64,7 @@ public class CorpoAnimado : MonoBehaviour
     private Vector3 posModelo;
     private Vector3 ultimaPos;
     private float fase, mistura, corrida, vel, segurar;
+    private float ultimoYaw, virada, velAntes, arranque;
     private float inicioSacar = -99f;
     private CharacterController cc;
     private TrainInteraction[] trens = new TrainInteraction[0];
@@ -102,6 +103,7 @@ public class CorpoAnimado : MonoBehaviour
         quedaE = Queda(bracoE, antebracoE, 1f);
         quedaD = Queda(bracoD, antebracoD, -1f);
         ultimaPos = raiz.position;
+        ultimoYaw = raiz.eulerAngles.y;
         if (canelaE != null && peE != null) canela = Vector3.Distance(canelaE.position, peE.position);
         cc = raiz.GetComponent<CharacterController>();
         trens = FindObjectsByType<TrainInteraction>(FindObjectsSortMode.None);
@@ -174,8 +176,17 @@ public class CorpoAnimado : MonoBehaviour
         // entra e sai do passo e da corrida aos poucos
         float alvoMistura = Mathf.Clamp01(vel / (velocidadeAndar * 0.5f));
         float alvoCorrida = Mathf.Clamp01((vel - velocidadeAndar) / Mathf.Max(0.1f, velocidadeCorrer - velocidadeAndar));
-        mistura = Mathf.MoveTowards(mistura, alvoMistura, dt * 3f);
-        corrida = Mathf.MoveTowards(corrida, alvoCorrida, dt * 2.5f);
+        mistura = Mathf.MoveTowards(mistura, alvoMistura, dt * 4.5f);
+        corrida = Mathf.MoveTowards(corrida, alvoCorrida, dt * 3.5f);
+        // virada (graus/s) e aceleração, suavizadas: o corpo inclina para dentro da curva e para a frente ao arrancar
+        float yaw = raiz.eulerAngles.y;
+        float giroAgora = Mathf.DeltaAngle(ultimoYaw, yaw) / dt;
+        ultimoYaw = yaw;
+        if (Mathf.Abs(giroAgora) > 900f) giroAgora = 0f; // teleporte / virada de câmera
+        virada = Mathf.Lerp(virada, giroAgora, 1f - Mathf.Exp(-6f * dt));
+        float acel = (vel - velAntes) / dt;
+        velAntes = vel;
+        arranque = Mathf.Lerp(arranque, Mathf.Clamp(acel, -12f, 12f), 1f - Mathf.Exp(-5f * dt));
         float m = Suave(mistura), r = Suave(corrida);
 
         float passada = Mathf.Lerp(passadaAndar, passadaCorrer, r);
@@ -183,6 +194,7 @@ public class CorpoAnimado : MonoBehaviour
         fase = Mathf.Repeat(fase, Mathf.PI * 2f);
 
         for (int i = 0; i < ossos.Length; i++) if (ossos[i] != null) ossos[i].localRotation = bind[i];
+        float aj0 = Ajoelhar;
 
         Vector3 dir = raiz.right, frente = raiz.forward;
         Girar(bracoE, frente, quedaE);
@@ -250,6 +262,23 @@ public class CorpoAnimado : MonoBehaviour
                 Girar(antebracoD, dir, (soco ? -15f : 40f) * est);
                 Girar(spine, Vector3.up, 10f * est);
             }
+        }
+
+        // Curva e arranque: inclina para dentro da curva (mais correndo) e um pouco para a frente ao acelerar
+        float curvaInclina = Mathf.Clamp(-virada * 0.025f, -9f, 9f) * Mathf.Lerp(0.4f, 1f, r) * m;
+        Girar(spine, frente, curvaInclina);
+        Girar(head, frente, -curvaInclina * 0.6f);
+        Girar(spine, dir, -Mathf.Clamp(arranque * 0.9f, -6f, 6f) * m);
+
+        // Parado: o peso passa devagar de uma perna para a outra e a cabeça olha em volta
+        float parado = 1f - m;
+        if (parado > 0.01f && aj0 < 0.01f)
+        {
+            float peso = Mathf.Sin(Time.time * 0.55f);
+            Girar(pelvis, frente, 1.6f * peso * parado);
+            Girar(spine, frente, -1.2f * peso * parado);
+            Girar(head, Vector3.up, 9f * Mathf.Sin(Time.time * 0.23f) * Mathf.Sin(Time.time * 0.11f) * parado);
+            Girar(coxaE, frente, -1.2f * peso * parado); Girar(coxaD, frente, -1.2f * peso * parado);
         }
 
         // Tronco: quadril e ombros giram ao contrário, inclina pouco correndo, respira parado

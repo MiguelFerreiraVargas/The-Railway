@@ -159,7 +159,9 @@ public class ModoCamera : MonoBehaviour
         Vector3 desejada = (frente * cru.y + direita * cru.x).normalized;
 
         var alvo = Quaternion.LookRotation(desejada, Vector3.up);
-        transform.rotation = Quaternion.RotateTowards(transform.rotation, alvo, velocidadeGiro * Time.deltaTime);
+        // vira suave: rápido no começo da curva e assentando no fim (sem o giro duro de velocidade fixa)
+        var suave = Quaternion.Slerp(transform.rotation, alvo, 1f - Mathf.Exp(-14f * Time.deltaTime));
+        transform.rotation = Quaternion.RotateTowards(transform.rotation, suave, velocidadeGiro * Time.deltaTime);
 
         // Anda para a frente do corpo; numa virada grande, freia um pouco até alinhar
         float alinhado = Mathf.Clamp01(Vector3.Dot(transform.forward, desejada) * 0.6f + 0.4f);
