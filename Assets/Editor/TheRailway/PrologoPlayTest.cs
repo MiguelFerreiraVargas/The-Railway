@@ -315,28 +315,50 @@ public static class PrologoPlayTest
             var destaques = Object.FindObjectsByType<DestaqueItem>(FindObjectsInactive.Include, FindObjectsSortMode.None);
             int itens = Object.FindObjectsByType<Interagivel>(FindObjectsInactive.Include, FindObjectsSortMode.None).Count(i => i is ItemColetavel || i is Jornal || i is MonteDeCarvao);
             Check(destaques.Length >= itens && itens > 0, $"destaque em todo item e jornal ({destaques.Length} destaques, {itens} itens e jornais)");
-            Check(destaques.All(d => d.enabled), "todos os destaques ativos (o contorno é criado ao chegar perto)");
+            Check(destaques.All(d => d.enabled), "todos os destaques ativos (o contorno é criado com o mouse em cima)");
             Teleportar(new Vector3(-12.3f, 0.9f + 0.05f, -3.5f));
             var p = GameObject.FindWithTag("Player");
             if (p != null) p.transform.rotation = Quaternion.Euler(0f, 200f, 0f);
-            var fpc = Um<FirstPersonController>();
-            typeof(FirstPersonController).GetField("_cinemachineTargetPitch", BindingFlags.NonPublic | BindingFlags.Instance)?.SetValue(fpc, 32f);
-            if (fpc != null && fpc.CinemachineCameraTarget != null) fpc.CinemachineCameraTarget.transform.localRotation = Quaternion.Euler(32f, 0f, 0f);
             float fim = Time.time + 1.2f;
             Esperar(() => Time.time > fim, 4f);
         });
         acoes.Enqueue(() =>
         {
+            // perto da garrafa, sem o mouse em cima: nada acende
+            var garrafa = Object.FindObjectsByType<ItemColetavel>(FindObjectsSortMode.None).FirstOrDefault(i => i.name == "Garrafa d'Agua");
+            PainelDoItem.MouseTeste = new Vector2(2f, 2f);
+            int acesos = Object.FindObjectsByType<Outline>(FindObjectsSortMode.None).Count(o => o.enabled && o.OutlineWidth > 0f && o.OutlineColor.a > 0.01f);
+            Check(acesos == 0, $"andando perto dos itens sem o mouse em cima: nenhum contorno ({acesos})");
+            // mouse em cima da garrafa: só ela, com linha fina
+            // a câmera ainda está chegando: espera ela parar e mira o mouse de novo
+            float fim = Time.time + 1.2f;
+            Esperar(() => Time.time > fim, 3f);
+        });
+        acoes.Enqueue(() =>
+        {
+            var garrafa = Object.FindObjectsByType<ItemColetavel>(FindObjectsSortMode.None).FirstOrDefault(i => i.name == "Garrafa d'Agua");
+            var cam = Camera.main;
+            if (garrafa != null && cam != null) PainelDoItem.MouseTeste = cam.WorldToScreenPoint(garrafa.GetComponent<Collider>() != null ? garrafa.GetComponent<Collider>().bounds.center : garrafa.transform.position);
+            float fim = Time.time + 0.4f;
+            Esperar(() => Time.time > fim, 3f);
+        });
+        acoes.Enqueue(() =>
+        {
             var garrafa = Object.FindObjectsByType<ItemColetavel>(FindObjectsSortMode.None).FirstOrDefault(i => i.name == "Garrafa d'Agua");
             var o = garrafa != null ? garrafa.GetComponent<Outline>() : null;
-            var longe = Um<MonteDeCarvao>();
-            var ol = longe != null ? longe.GetComponent<Outline>() : null;
-            log.AppendLine($"  mirando: {(PlayerInteractor.Atual != null ? PlayerInteractor.Atual.name : "nada")}");
-            Check(o != null && o.OutlineColor.a > 0.4f && o.OutlineWidth > 0f, $"garrafa perto com contorno (alfa {o?.OutlineColor.a:0.00}, largura {o?.OutlineWidth:0.0})");
-            Check(ol == null || !ol.enabled || ol.OutlineColor.a < 0.01f, $"carvão longe sem contorno ({(ol == null ? "sem componente" : $"alfa {ol.OutlineColor.a:0.00}")})");
+            var acesos = Object.FindObjectsByType<Outline>(FindObjectsSortMode.None).Where(x => x.enabled && x.OutlineWidth > 0f && x.OutlineColor.a > 0.01f).ToList();
+            log.AppendLine($"  mouse em cima de: {(PlayerInteractor.SobMouse != null ? PlayerInteractor.SobMouse.name : "nada")}, E usa: {(PlayerInteractor.Atual != null ? PlayerInteractor.Atual.name : "nada")}");
+            if (PainelDoItem.MouseTeste != null && Camera.main != null)
+            {
+                var raioM = Camera.main.ScreenPointToRay(PainelDoItem.MouseTeste.Value);
+                var hits = Physics.RaycastAll(raioM, 80f, ~0, QueryTriggerInteraction.Collide).OrderBy(h => h.distance).Take(8);
+                log.AppendLine($"  mouse {PainelDoItem.MouseTeste.Value:F0}, garrafa na tela {(garrafa != null ? Camera.main.WorldToScreenPoint(garrafa.transform.position).ToString("F0") : "-")}; o raio passa por: {string.Join(", ", hits.Select(h => $"{h.collider.name}{(h.collider.isTrigger ? "(g)" : "")} {h.distance:0.0}"))}");
+            }
+            Check(o != null && o.OutlineColor.a > 0.4f && o.OutlineWidth > 0f && o.OutlineWidth <= 1.2f, $"garrafa com o mouse em cima: contorno fino (alfa {o?.OutlineColor.a:0.00}, largura {o?.OutlineWidth:0.0})");
+            Check(acesos.Count == 1, $"só um contorno aceso ({string.Join(", ", acesos.Select(x => x.name))})");
+            Check(PlayerInteractor.Atual == null || PlayerInteractor.SobMouse == PlayerInteractor.Atual, "o contorno é o mesmo que o E usa");
             CapturaCamera("prologo_play_contorno.png");
-            typeof(FirstPersonController).GetField("_cinemachineTargetPitch", BindingFlags.NonPublic | BindingFlags.Instance)?.SetValue(Um<FirstPersonController>(), 0f);
-            if (Um<FirstPersonController>()?.CinemachineCameraTarget != null) Um<FirstPersonController>().CinemachineCameraTarget.transform.localRotation = Quaternion.identity;
+            PainelDoItem.MouseTeste = null;
             float fim = Time.time + 0.3f;
             Esperar(() => Time.time > fim, 2f);
         });

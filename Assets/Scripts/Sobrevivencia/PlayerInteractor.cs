@@ -33,6 +33,13 @@ public class PlayerInteractor : MonoBehaviour
 
     public static Interagivel Atual { get; private set; }
 
+    /// <summary>
+    /// A coisa que está debaixo do mouse (na isométrica) ou da mira (em primeira pessoa), a mesma que o E
+    /// usaria (ou que pede para chegar mais perto). Só ela ganha o contorno (DestaqueItem). Fica nula com
+    /// menu aberto ou quando o E usaria a coisa mais perto sem o mouse em cima de nada.
+    /// </summary>
+    public static Interagivel SobMouse { get; private set; }
+
     /// <summary>Disparado quando o jogador usa algo (a mão em primeira pessoa faz o gesto de pegar).</summary>
     public static event System.Action<Interagivel> Interagiu;
 
@@ -40,6 +47,7 @@ public class PlayerInteractor : MonoBehaviour
     {
         Atual = null;
         Longe = null;
+        SobMouse = null;
         bool bloqueado = PauseMenu.IsPaused || LoadingScreen.IsLoading || (PlayerStats.Instance != null && PlayerStats.Instance.Morto) || Leitura.Aberta;
         var cam = Camera.main;
 
@@ -60,7 +68,9 @@ public class PlayerInteractor : MonoBehaviour
         {
             var ray = new Ray(cam.transform.position, cam.transform.forward);
             Atual = PelaMira(ray);
+            SobMouse = Atual;
         }
+        if (TelaMochila.Aberta || MapaDoMundo.Aberto || RodaDeArmas.Aberta) SobMouse = null;
 
         if (aviso != null) aviso.alpha = Mathf.MoveTowards(aviso.alpha, Atual != null || Longe != null ? 1f : 0f, Time.unscaledDeltaTime * 8f);
         if (Atual != null && avisoTexto != null) avisoTexto.text = $"<color=#FFB040>[E]</color>  {Atual.Texto}";
@@ -210,6 +220,7 @@ public class PlayerInteractor : MonoBehaviour
         if (p.x < 0f || p.y < 0f || p.x > Screen.width || p.y > Screen.height) return MaisProximo(jogador);
         var it = Apontado(cam.ScreenPointToRay(p), jogador, alcanceMouse, out var longe);
         Longe = longe;
+        SobMouse = it != null ? it : longe;
         if (it != null || longe != null) return it;
         return MaisProximo(jogador);
     }

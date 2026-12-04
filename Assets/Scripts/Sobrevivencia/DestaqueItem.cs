@@ -2,29 +2,23 @@ using UnityEngine;
 using UnityEngine.SceneManagement;
 
 /// <summary>
-/// Contorno (QuickOutline) em tudo que dá para usar (itens, jornais, carvão, tênder, porta do trem,
-/// fogueira, móveis de vasculhar...): aparece suave quando o jogador chega perto, pulsa devagar e
-/// fica mais forte com o mouse em cima. Zonas sem modelo (a porta do trem, o tênder) ganham uma
-/// caixa invisível só para desenhar o contorno, para o jogador saber onde pôr o mouse.
+/// Contorno fino (QuickOutline) em tudo que dá para usar (itens, jornais, carvão, tênder, porta do trem,
+/// fogueira, móveis de vasculhar...), mas só no que está debaixo do mouse: a mesma coisa que o E usaria
+/// (PlayerInteractor.SobMouse). Andar perto das coisas não acende nada. Zonas sem modelo (a porta do
+/// trem, o tênder) ganham uma caixa invisível só para desenhar o contorno.
 /// Não atravessa paredes (só desenha a parte visível). É colocado sozinho ao carregar a cena.
 /// </summary>
 [DisallowMultipleComponent]
 public class DestaqueItem : MonoBehaviour
 {
-    [Tooltip("A partir desta distância (m) o contorno começa a aparecer.")]
-    public float distanciaMax = 9f;
-    [Tooltip("Mais perto que isto o contorno fica na força máxima (sem mirar).")]
-    public float distanciaCheia = 3f;
-    public Color cor = new Color(1f, 0.86f, 0.55f, 1f);
-    public Color corMirado = new Color(1f, 0.97f, 0.88f, 1f);
-    [Range(0f, 1f)] public float forcaLonge = 0.85f;
-    public float larguraLonge = 2.6f;
-    public float larguraMirado = 4.5f;
+    public Color cor = new Color(1f, 0.9f, 0.68f, 0.85f);
+    [Tooltip("Cor quando o mouse está em cima mas o Cândido está longe demais para usar.")]
+    public Color corLonge = new Color(0.75f, 0.72f, 0.66f, 0.5f);
+    [Tooltip("Largura do contorno (QuickOutline). Fina e discreta.")]
+    [Range(0.3f, 3f)] public float largura = 0.9f;
 
     private Outline outline;
-    private Interagivel interagivel;
-    private float alfa, fase;
-    private Transform jogador;
+    private float alfa;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     private static void AoIniciar()
@@ -78,18 +72,13 @@ public class DestaqueItem : MonoBehaviour
         return true;
     }
 
-    private float proximaChecagem;
-
     private void Awake()
     {
-        interagivel = GetComponent<Interagivel>();
-        fase = Random.value * 10f;
         if (GetComponentInChildren<Renderer>() == null && !CriarGuia()) { enabled = false; return; }
-        // o contorno só existe perto do Cândido: longe, o objeto não tem componente de contorno nenhum
+        // sem o mouse em cima, o objeto não tem componente de contorno nenhum
         // (o QuickOutline desenha o objeto mais duas vezes e troca os materiais ao ligar e desligar)
         outline = GetComponent<Outline>();
         if (outline != null) { Destroy(outline); outline = null; }
-        proximaChecagem = Random.value * 0.3f;
     }
 
     private bool CriarContorno()
@@ -110,50 +99,42 @@ public class DestaqueItem : MonoBehaviour
         }
     }
 
+    /// <summary>Se este objeto é o que está debaixo do mouse agora (a mesma escolha do E).</summary>
+    public bool Mirado
+    {
+        get
+        {
+            var sob = PlayerInteractor.SobMouse;
+            return sob != null && sob.gameObject == gameObject;
+        }
+    }
+
     private void Update()
     {
-        // distância até o jogador (na isométrica a câmera fica longe); sem jogador, até a câmera
-        if (jogador == null) { var p = GameObject.FindWithTag("Player"); if (p != null) jogador = p.transform; }
-        Transform de = jogador != null ? jogador : (Camera.main != null ? Camera.main.transform : null);
-        if (de == null) return;
-
-        bool mirado = interagivel != null && (PlayerInteractor.Atual == interagivel || PlayerInteractor.Longe == interagivel);
-        // longe e sem o mouse em cima: só confere a distância de vez em quando
-        if (outline == null && !mirado)
-        {
-            if (Time.time < proximaChecagem) return;
-            proximaChecagem = Time.time + 0.3f;
-        }
-        Vector3 olho = jogador != null ? jogador.position + Vector3.up * 1.4f : de.position;
-        float d = Vector3.Distance(olho, transform.position);
+        bool mirado = Mirado;
+        bool perto = mirado && PlayerInteractor.Longe == null;
         if (outline == null)
         {
-            if (!mirado && d > distanciaMax) return;
+            if (!mirado) return;
             if (!CriarContorno()) { enabled = false; return; }
             alfa = 0f;
         }
-
-        float perto = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(distanciaCheia, distanciaMax, d));
-        float pulso = 0.82f + 0.18f * Mathf.Sin((Time.time + fase) * 2.4f);
-        float alvo = mirado ? 1f : perto * forcaLonge * pulso;
-        if (interagivel != null && !interagivel.Disponivel) alvo = 0f;
-        alfa = Mathf.MoveTowards(alfa, alvo, Time.deltaTime * 4f);
-
-        // bem longe e apagado: tira o componente (com folga, para não ficar criando e tirando na fronteira)
-        if (!mirado && alfa <= 0.002f && d > distanciaMax + 4f)
+        // aparece rápido e some na hora (tirar o mouse, pegar, abrir um menu, mirar outra coisa)
+        if (!mirado)
         {
             Destroy(outline);
             outline = null;
             return;
         }
-        Aplicar(alfa, mirado ? larguraMirado : larguraLonge, mirado ? corMirado : cor);
+        alfa = Mathf.MoveTowards(alfa, 1f, Time.unscaledDeltaTime * 12f);
+        var c = perto ? cor : corLonge;
+        c.a *= alfa;
+        if (outline.OutlineColor != c) outline.OutlineColor = c;
+        if (!Mathf.Approximately(outline.OutlineWidth, largura)) outline.OutlineWidth = largura;
     }
 
-    private void Aplicar(float a, float largura, Color c)
+    private void OnDisable()
     {
-        c.a = a;
-        if (outline.OutlineColor != c) outline.OutlineColor = c;
-        float w = a > 0.002f ? largura : 0f;
-        if (!Mathf.Approximately(outline.OutlineWidth, w)) outline.OutlineWidth = w;
+        if (outline != null) { Destroy(outline); outline = null; }
     }
 }
