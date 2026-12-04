@@ -146,6 +146,8 @@ public static partial class EstruturasBuilder
 
         PaginasStephenson();
         ZonasSemArvores();
+        // a colisão de cada móvel fica no próprio modelo (anda junto quando ele é arrumado na casa)
+        log.AppendLine($"colisão no modelo: {ColisoresDosMoveis.ArrumarTodos()} móveis");
 
         EditorSceneManager.MarkSceneDirty(scene);
         EditorSceneManager.SaveScene(scene);
