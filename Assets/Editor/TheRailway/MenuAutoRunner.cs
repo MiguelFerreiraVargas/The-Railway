@@ -442,6 +442,72 @@ public static class MenuAutoRunner
             return;
         }
 
+        if (command.StartsWith("diagcolisores:"))
+        {
+            File.Delete(CommandFile);
+            var dl = new StringBuilder();
+            dl.AppendLine($"comando: {command}  ({DateTime.Now:HH:mm:ss})");
+            try { DiagColisores.Rodar(command.Substring(14).Trim(), dl); dl.AppendLine("ok"); }
+            catch (Exception e) { dl.AppendLine("ERRO: " + e); }
+            WriteStatus(dl);
+            return;
+        }
+
+        if (command == "moveistest")
+        {
+            File.Delete(CommandFile);
+            MoveisTest.Start();
+            return;
+        }
+
+        if (command == "moveis")
+        {
+            File.Delete(CommandFile);
+            var ml = new StringBuilder();
+            ml.AppendLine($"comando: moveis  ({DateTime.Now:HH:mm:ss})");
+            try { MoveisBuilder.Montar(ml); ml.AppendLine("ok"); }
+            catch (Exception e) { ml.AppendLine("ERRO: " + e); Debug.LogException(e); }
+            for (int i = 0; i < EditorSceneManager.sceneCount; i++) ml.AppendLine($"cena {EditorSceneManager.GetSceneAt(i).name}: alterada {EditorSceneManager.GetSceneAt(i).isDirty}");
+            WriteStatus(ml);
+            return;
+        }
+
+        if (command == "acampamento")
+        {
+            File.Delete(CommandFile);
+            var alog = new StringBuilder();
+            alog.AppendLine($"comando: acampamento  ({DateTime.Now:HH:mm:ss})");
+            try { AcampamentoBuilder.Montar(alog); alog.AppendLine("ok"); }
+            catch (Exception e) { alog.AppendLine("ERRO: " + e); Debug.LogException(e); }
+            WriteStatus(alog);
+            return;
+        }
+
+        if (command == "candido")
+        {
+            File.Delete(CommandFile);
+            var clog = new StringBuilder();
+            clog.AppendLine($"comando: candido  ({DateTime.Now:HH:mm:ss})");
+            try { CandidoBuilder.Montar(clog); clog.AppendLine("ok"); }
+            catch (Exception e) { clog.AppendLine("ERRO: " + e); Debug.LogException(e); }
+            WriteStatus(clog);
+            return;
+        }
+
+        if (command == "corpotest")
+        {
+            File.Delete(CommandFile);
+            CorpoTest.Start();
+            return;
+        }
+
+        if (command == "ocultartest")
+        {
+            File.Delete(CommandFile);
+            OcultarTest.Start();
+            return;
+        }
+
         if (command == "mapatest")
         {
             File.Delete(CommandFile);
@@ -798,12 +864,43 @@ public static class MenuAutoRunner
             return;
         }
 
-        if (command == "modelo")
+        if (command.StartsWith("reimportar:"))
+        {
+            File.Delete(CommandFile);
+            var rlog = new StringBuilder();
+            string caminho = command.Substring(11).Trim();
+            rlog.AppendLine($"comando: reimportar {caminho}  ({DateTime.Now:HH:mm:ss})");
+            try
+            {
+                AssetDatabase.ImportAsset(caminho, ImportAssetOptions.ForceUpdate | ImportAssetOptions.ForceSynchronousImport);
+                var imp = AssetImporter.GetAtPath(caminho) as ModelImporter;
+                if (imp != null)
+                {
+                    rlog.AppendLine($"  tipo {imp.animationType}, importAnimation {imp.importAnimation}, takes {imp.importedTakeInfos?.Length}, clips definidos {imp.clipAnimations?.Length}, avatarSetup {imp.avatarSetup}, optimizeBones {imp.optimizeBones}");
+                    foreach (var tk in imp.importedTakeInfos ?? new TakeInfo[0]) rlog.AppendLine($"    take {tk.name} {tk.startTime:0.00}-{tk.stopTime:0.00}");
+                }
+                foreach (var a in AssetDatabase.LoadAllAssetsAtPath(caminho)) rlog.AppendLine($"  asset {a.GetType().Name}: {a.name}");
+                var go = AssetDatabase.LoadAssetAtPath<GameObject>(caminho);
+                foreach (var r in go.GetComponentsInChildren<Renderer>(true)) rlog.AppendLine($"  renderer {r.name} {r.GetType().Name}{(r is SkinnedMeshRenderer smr ? $" ossos {smr.bones.Length}" : "")}");
+                rlog.AppendLine("ok");
+            }
+            catch (Exception e) { rlog.AppendLine("ERRO: " + e); }
+            WriteStatus(rlog);
+            return;
+        }
+
+        if (command == "modelo" || command.StartsWith("modelo:"))
         {
             File.Delete(CommandFile);
             var mlog = new StringBuilder();
-            mlog.AppendLine($"comando: modelo  ({DateTime.Now:HH:mm:ss})");
-            try { PreviaModelo("Assets/Packages/male_casual/male_casual.fbx", mlog); mlog.AppendLine("ok"); }
+            mlog.AppendLine($"comando: {command}  ({DateTime.Now:HH:mm:ss})");
+            string caminhoModelo = command.StartsWith("modelo:") ? command.Substring(7).Trim() : "Assets/Packages/male_casual/male_casual.fbx";
+            try
+            {
+                foreach (var a in AssetDatabase.LoadAllAssetsAtPath(caminhoModelo))
+                    if (a is AnimationClip || a is Avatar || a is Material || a is Mesh) mlog.AppendLine($"  asset {a.GetType().Name}: {a.name}{(a is AnimationClip ac ? $" ({ac.length:0.00} s)" : "")}{(a is Avatar av ? $" humano {av.isHuman} válido {av.isValid}" : "")}");
+                PreviaModelo(caminhoModelo, mlog); mlog.AppendLine("ok");
+            }
             catch (Exception e) { mlog.AppendLine("ERRO: " + e); Debug.LogException(e); }
             WriteStatus(mlog);
             return;
