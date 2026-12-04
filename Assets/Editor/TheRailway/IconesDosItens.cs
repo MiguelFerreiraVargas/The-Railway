@@ -71,7 +71,7 @@ public static class IconesDosItens
             case "machado": src = AssetsCalebe.Prefab("Machado"); break;
             case "rifle": src = AssetsCalebe.Prefab("Rifle"); break;
             case "lanterna": src = AssetsCalebe.Prefab("Lanterna Velha"); break;
-            case "mascara": src = AssetsCalebe.Prefab("Mascara de Gas"); break;
+            case "mascara": src = AssetDatabase.LoadAssetAtPath<GameObject>(MascaraBuilder.Prefab); break;
             case "_bolsos": src = AssetsCalebe.Prefab("Papelao"); break;
             case "biscoito": src = Resources.Load<GameObject>("Itens/Pacote de Biscoito"); break;
             case "carne_crua": src = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/RawMeat.prefab"); break;
