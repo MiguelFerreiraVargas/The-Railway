@@ -177,7 +177,20 @@ public static class VirusTest
                 log.AppendLine($"  grades: {string.Join(" | ", g.Caixas.Select((c, i) => $"{c.nome} {c.Largura}x{c.Altura} ativa {c.Ativa}: {string.Join(", ", g.Pecas.Where(p => p.caixa == i && p.x >= 0).Select(p => p.id + "@" + p.x + "," + p.y + (p.girada ? "g" : "")))}"))}");
                 Check(g.Pecas.All(p => p.x >= 0), $"todas as peças têm lugar ({g.Pecas.Count(p => p.x < 0)} fora)");
                 TelaMochila.Instance.Mostrar(false);
-                Fim();
+                // contato demais: sem máscara, parado no meio das flores, ele sufoca e morre
+                MascaraDeGas.Vestir(false);
+                stats.vida.atual = stats.vida.maximo;
+                Ir(fpc, cam, v.Canteiros[0] + new Vector3(0.5f, 0f, 0f));
+                etapa = 6; marca = t;
+                break;
+
+            case 6:
+                if (stats.Morto || t - marca > 40f)
+                {
+                    Check(stats.Morto, $"ficar nas flores mata ({t - marca:0} s, exposição {VirusVioleta.Exposicao:0.00}, vida {stats.vida.atual:0})");
+                    Fim();
+                }
+                else if (Mathf.Abs((t - marca) % 5f) < 0.05f) CamTest.Foto("virustest_6_sufocando");
                 break;
         }
     }

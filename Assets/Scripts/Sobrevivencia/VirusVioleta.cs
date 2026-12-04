@@ -25,6 +25,14 @@ public class VirusVioleta : MonoBehaviour
     public static VirusVioleta Instance { get; private set; }
     /// <summary>0 a 1: quanto o Cândido está intoxicado agora (a tela usa).</summary>
     public static float Intoxicacao { get; private set; }
+    /// <summary>
+    /// 0 a 1: quanto ele já respirou dos esporos. Sobe enquanto está bem intoxicado e só baixa devagar
+    /// longe das flores; chegando a 1, ele sufoca e morre.
+    /// </summary>
+    public static float Exposicao { get; private set; }
+
+    [Tooltip("Segundos bem intoxicado (sem máscara, no meio das flores) até morrer sufocado.")]
+    public float segundosAteMorrer = 9f;
 
     private readonly List<Vector3> canteiros = new List<Vector3>();
     private Transform jogador;
@@ -44,6 +52,7 @@ public class VirusVioleta : MonoBehaviour
     private static void Instalar()
     {
         Intoxicacao = 0f;
+        Exposicao = 0f;
         MascaraDeGas.Zerar();
         if (FindFirstObjectByType<VirusVioleta>() != null) return;
         if (FindFirstObjectByType<ChegadaBase>(FindObjectsInactive.Include) == null) return; // só na cena da viagem
@@ -51,7 +60,7 @@ public class VirusVioleta : MonoBehaviour
     }
 
     private void Awake() => Instance = this;
-    private void OnDestroy() { if (Instance == this) { Instance = null; Intoxicacao = 0f; } }
+    private void OnDestroy() { if (Instance == this) { Instance = null; Intoxicacao = 0f; Exposicao = 0f; } }
 
     private void Start()
     {
@@ -121,6 +130,8 @@ public class VirusVioleta : MonoBehaviour
         bool mascara = MascaraDeGas.Vestida;
         if (forca > 0f && !mascara) Intoxicacao = Mathf.MoveTowards(Intoxicacao, 1f, Time.deltaTime * (0.18f + forca * 0.55f));
         else Intoxicacao = Mathf.MoveTowards(Intoxicacao, 0f, Time.deltaTime * (mascara ? 0.5f : 0.22f));
+        // longe das flores (ou de máscara) o pulmão limpa, mas devagar
+        if (Intoxicacao < 0.6f) Exposicao = Mathf.MoveTowards(Exposicao, 0f, Time.deltaTime / 25f);
 
         // aviso de longe, uma vez (fica salvo)
         if (!noTrem && perto < raioAviso && !GameFlags.Has(FlagAviso))
@@ -144,6 +155,18 @@ public class VirusVioleta : MonoBehaviour
             }
             // dano: forte perto do miolo, nada com a máscara
             if (Intoxicacao > 0.3f) stats.Dano((Intoxicacao - 0.25f) * 7f * Time.deltaTime, "INTOXICADO PELAS FLORES VIOLETA");
+            // contato demais: os esporos tomam conta e ele sufoca
+            if (Intoxicacao > 0.6f) Exposicao = Mathf.Min(1f, Exposicao + Time.deltaTime * (Intoxicacao - 0.4f) / 0.6f / Mathf.Max(1f, segundosAteMorrer));
+            if (Exposicao > 0.6f && Time.time - falouSaia > 5f)
+            {
+                falouSaia = Time.time;
+                Narrador.Falar(Exposicao > 0.85f ? "Não... dá... pra respirar..." : "Tá tudo roxo... preciso sair, agora!");
+            }
+            if (Exposicao >= 1f)
+            {
+                stats.Dano(stats.vida.atual + 100f, "SUFOCADO PELOS ESPOROS DAS FLORES VIOLETA");
+                Exposicao = 0f;
+            }
             stats.sanidade.atual = Mathf.Max(0f, stats.sanidade.atual - Intoxicacao * 1.5f * Time.deltaTime);
             if (Intoxicacao > 0.25f && Time.time > proximaTosse && tosse != null)
             {
@@ -370,6 +393,7 @@ public static class MascaraDeGas
         if (vestir && (PlayerInventory.Instance == null || PlayerInventory.Instance.GetQuantity("mascara") <= 0)) return;
         if (vestir == Vestida) return;
         Vestida = vestir;
+        SonsDoMundo.Tocar2D(SonsDoMundo.Mascara, 0.75f);
         Narrador.Falar(vestir ? "Máscara no rosto. O ar fica pesado... mas limpo." : "Tirei a máscara.");
         Rosto(vestir);
         Mudou?.Invoke(vestir);
