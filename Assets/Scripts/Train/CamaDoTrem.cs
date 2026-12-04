@@ -9,7 +9,8 @@ using UnityEngine.UI;
 /// <summary>
 /// A barraca com o saco de dormir no vagão do trem: ganha colisão e vira o lugar de dormir.
 /// Dormir escurece a tela, passa algumas horas (recupera vida, sanidade e fôlego, mas dá fome
-/// e sede) e salva o jogo. Só de novo depois de um tempo. Montada quando a cena da viagem
+/// e sede) e salva o jogo. Só de novo depois de um tempo. O Cândido deita no saco de dormir
+/// enquanto a tela escurece e levanta dele quando ela clareia. Montada quando a cena da viagem
 /// carrega, sem mexer na cena.
 /// </summary>
 public class CamaDoTrem : Interagivel
@@ -99,9 +100,19 @@ public class CamaDoTrem : Interagivel
         var fpc = stats != null ? stats.Jogador : FindFirstObjectByType<FirstPersonController>();
         bool fpcAntes = fpc != null && fpc.enabled;
         if (fpc != null) fpc.enabled = false;
+        var corpo = fpc != null ? fpc.GetComponentInChildren<CorpoAnimado>() : null;
+        var cc = fpc != null ? fpc.GetComponent<CharacterController>() : null;
+        bool ccAntes = cc != null && cc.enabled;
 
         var tela = MontarTela();
         var som = SomAmbiente();
+
+        // vai até o saco de dormir e deita (enquanto a tela começa a escurecer)
+        if (fpc != null && corpo != null && LugarDeDeitar(fpc.transform, out var lugar, out var rumo))
+        {
+            if (cc != null) cc.enabled = false;
+            StartCoroutine(Deitar(fpc.transform, corpo, lugar, rumo));
+        }
 
         // 1) o vagão vai escurecendo pelas bordas, ainda dá para ver o lugar por um instante
         for (float t = 0f; t < 1f; t += Time.deltaTime / 2.2f)
@@ -180,6 +191,15 @@ public class CamaDoTrem : Interagivel
             yield return null;
         }
         tela.escuro.color = Color.clear;
+        if (corpo != null && corpo.Levantar < 0.999f)
+        {
+            // levanta do saco de dormir (deitado -> sentado -> apoiado no joelho -> de pé)
+            for (float t = 0f; t < 1f; t += Time.deltaTime / 3.2f) { corpo.Levantar = Mathf.SmoothStep(0f, 1f, t); yield return null; }
+            corpo.Levantar = 1f;
+            // desce do vagão para onde estava antes de deitar
+            yield return Ir(fpc.transform, ondeEstava, fpc.transform.rotation, 0.7f);
+        }
+        if (cc != null && ccAntes) cc.enabled = true;
         if (fpc != null && fpcAntes) fpc.enabled = true;
         Dormindo = false;
         Narrador.Falar(sonhos[Random.Range(0, sonhos.Length)]);
@@ -192,6 +212,64 @@ public class CamaDoTrem : Interagivel
         }
         if (som != null) Destroy(som.gameObject);
         Destroy(tela.raiz);
+    }
+
+    // Onde o jogador fica para o corpo deitado cair em cima do saco (ou da barraca), e para que lado:
+    // ao longo do comprimento do saco, virado o mínimo possível em relação a onde ele olha
+    private bool LugarDeDeitar(Transform jogador, out Vector3 lugar, out Quaternion rumo)
+    {
+        lugar = jogador.position; rumo = jogador.rotation;
+        var mf = GetComponentsInChildren<MeshFilter>(true).Where(m => m.sharedMesh != null && m.name.ToLowerInvariant().Contains("sleeping"))
+            .Concat(GetComponentsInChildren<MeshFilter>(true).Where(m => m.sharedMesh != null && m.transform.parent != null && m.transform.parent.name.StartsWith("sleeping_bag")))
+            .FirstOrDefault() ?? GetComponentsInChildren<MeshFilter>(true).FirstOrDefault(m => m.sharedMesh != null);
+        if (mf == null) return false;
+        var b = mf.sharedMesh.bounds;
+        Vector3 centro = mf.transform.TransformPoint(b.center);
+        // o eixo mais comprido do saco, deitado no chão
+        Vector3 eixo = Vector3.zero; float maior = 0f;
+        for (int i = 0; i < 3; i++)
+        {
+            Vector3 e = mf.transform.TransformVector(i == 0 ? new Vector3(b.size.x, 0, 0) : i == 1 ? new Vector3(0, b.size.y, 0) : new Vector3(0, 0, b.size.z));
+            e.y = 0f;
+            if (e.magnitude > maior) { maior = e.magnitude; eixo = e; }
+        }
+        if (eixo.sqrMagnitude < 1e-4f) return false;
+        eixo.Normalize();
+        if (Vector3.Dot(eixo, jogador.forward) < 0f) eixo = -eixo;
+        rumo = Quaternion.LookRotation(eixo, Vector3.up);
+        // deitado, o quadril fica uns 0,5 m atrás do ponto do jogador: o quadril vai no meio do saco,
+        // e o "chão" do corpo é o tampo do saco (que fica em cima do vagão)
+        float topo = centro.y;
+        foreach (var h in Physics.RaycastAll(centro + Vector3.up * 1.5f, Vector3.down, 3f, ~0, QueryTriggerInteraction.Ignore).OrderBy(h => h.distance))
+            if (h.collider.transform.IsChildOf(transform) || h.collider.transform.IsChildOf(mf.transform)) { topo = h.point.y; break; }
+        lugar = new Vector3(centro.x, topo, centro.z) + eixo * 0.5f;
+        return true;
+    }
+
+    private Vector3 ondeEstava;
+
+    // sobe (ou desce) num arco curto, virando para o rumo
+    private static IEnumerator Ir(Transform jogador, Vector3 para, Quaternion rumo, float tempo)
+    {
+        Vector3 p0 = jogador.position; Quaternion r0 = jogador.rotation;
+        float arco = Mathf.Max(0f, Mathf.Abs(para.y - p0.y)) * 0.35f + 0.1f;
+        for (float t = 0f; t < 1f; t += Time.deltaTime / tempo)
+        {
+            float k = Mathf.SmoothStep(0f, 1f, t);
+            jogador.SetPositionAndRotation(Vector3.Lerp(p0, para, k) + Vector3.up * (arco * Mathf.Sin(k * Mathf.PI)), Quaternion.Slerp(r0, rumo, k));
+            yield return null;
+        }
+        jogador.SetPositionAndRotation(para, rumo);
+    }
+
+    private IEnumerator Deitar(Transform jogador, CorpoAnimado corpo, Vector3 lugar, Quaternion rumo)
+    {
+        ondeEstava = jogador.position;
+        yield return Ir(jogador, lugar, rumo, 0.7f);
+        jogador.SetPositionAndRotation(lugar, rumo);
+        // de pé -> apoiado no joelho -> sentado -> deitado
+        for (float t = 0f; t < 1f; t += Time.deltaTime / 2.6f) { corpo.Levantar = 1f - Mathf.SmoothStep(0f, 1f, t); yield return null; }
+        corpo.Levantar = 0f;
     }
 
     // vida, fome, sede, sanidade (0 a 100)

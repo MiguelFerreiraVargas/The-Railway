@@ -361,6 +361,7 @@ public static class TremTest
                     PainelDoItem.MouseTeste = null;
                     var st = PlayerStats.Instance;
                     st.vida.atual = 50f; st.sanidade.atual = 40f; vidaAntes = 50f;
+                    fotoDeitado = false;
                     cama.Interagir();
                     Check(CamaDoTrem.Dormindo, "começou a dormir");
                 }
@@ -374,6 +375,29 @@ public static class TremTest
                     var cv = tela != null ? tela.GetComponent<Canvas>() : null;
                     if (cv != null && cv.renderMode != RenderMode.ScreenSpaceCamera) { cv.renderMode = RenderMode.ScreenSpaceCamera; cv.worldCamera = Camera.main; cv.planeDistance = Camera.main.nearClipPlane + 0.05f; }
                     if (t - marca > 1.8f && fotoSubida < 3) { CamTest.Foto("tremtest_10_escurecendo"); fotoSubida = 3; }
+                    if (t - marca > 3.6f && !fotoDeitado)
+                    {
+                        // deitado no saco de dormir (foto de perto, sem a tela do sono)
+                        var corpoD = fpc.GetComponentInChildren<CorpoAnimado>();
+                        Check(corpoD != null && corpoD.Levantar < 0.05f, $"deitou para dormir (Levantar {corpoD?.Levantar:0.00})");
+                        var smr = corpoD.GetComponentInChildren<SkinnedMeshRenderer>();
+                        var bd = smr.bounds;
+                        log.AppendLine($"  deitado: corpo de y {bd.min.y:0.00} a {bd.max.y:0.00}, jogador y {fpc.transform.position.y:0.00}");
+                        var saco = cama.GetComponentsInChildren<Renderer>().Where(r => r.name.ToLowerInvariant().Contains("sleeping") || (r.transform.parent != null && r.transform.parent.name.StartsWith("sleeping_bag"))).Select(r => r.bounds).ToList();
+                        var pelve = corpoD.GetComponentsInChildren<Transform>().First(x => x.name == "pelvis").position;
+                        if (saco.Count > 0)
+                        {
+                            float dist = saco.Min(sb => Vector2.Distance(new Vector2(sb.center.x, sb.center.z), new Vector2(pelve.x, pelve.z)));
+                            log.AppendLine($"  sacos: {string.Join(" | ", saco.Select(sb => $"centro {sb.center} tamanho {sb.size}"))}; quadril em {pelve}");
+                            Check(dist < 0.6f, $"deitado em cima do saco de dormir (quadril a {dist:0.00} m do meio)");
+                        }
+                        if (camera == null) { camera = new GameObject("cam foto"); camera.AddComponent<Camera>().fieldOfView = 40f; }
+                        var cf = camera.GetComponent<Camera>(); cf.nearClipPlane = 0.05f;
+                        camera.transform.position = bd.center + fpc.transform.right * 2.2f + Vector3.up * 1.6f;
+                        camera.transform.LookAt(bd.center);
+                        CamTest.Foto("tremtest_10b_deitado", cf);
+                        fotoDeitado = true;
+                    }
                     if (t - marca > 6.5f && fotoSubida < 4) { CamTest.Foto("tremtest_11_relogio"); fotoSubida = 4; }
                     if (t - marca > 10.6f && fotoSubida < 5) { CamTest.Foto("tremtest_12_acordando"); fotoSubida = 5; }
                 }
@@ -382,6 +406,9 @@ public static class TremTest
                     var st = PlayerStats.Instance;
                     Check(st.vida.atual > vidaAntes && st.sanidade.atual > 40f, $"dormir recupera (vida {vidaAntes:0} -> {st.vida.atual:0}, sanidade 40 -> {st.sanidade.atual:0})");
                     Check(fpc.enabled, "acordou e o controle voltou");
+                    var corpoA = fpc.GetComponentInChildren<CorpoAnimado>();
+                    Check(corpoA != null && corpoA.Levantar > 0.999f, "levantou do saco de dormir");
+                    Check(fpc.GetComponent<CharacterController>().enabled, "colisão do jogador ligada de novo");
                     Check(CamaDoTrem.UltimoResumo.Contains("VIDA") && CamaDoTrem.UltimoResumo.Contains("FOME"), $"resumo ao acordar: {System.Text.RegularExpressions.Regex.Replace(CamaDoTrem.UltimoResumo, "<.*?>", "")}");
                     log.AppendLine($"  dormiu em {t - marca:0.0} s");
                     cama.Interagir();
@@ -396,6 +423,7 @@ public static class TremTest
     private static GameObject camera, luzFoto;
     private static float giroAntes, vidaAntes;
     private static int fotoSubida;
+    private static bool fotoDeitado;
     private static CamaDoTrem cama;
 
     private static void Fim()
