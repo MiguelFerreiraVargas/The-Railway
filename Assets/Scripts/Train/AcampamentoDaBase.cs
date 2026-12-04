@@ -71,7 +71,17 @@ public class AcampamentoDaBase : MonoBehaviour
         a.Montar(pacote);
     }
 
-    private void Awake() => Instance = this;
+    private void Awake()
+    {
+        Instance = this;
+        // montado no editor e salvo na cena: acha a base e as luzes do rádio pelos nomes
+        if (raizBase == null) raizBase = transform.parent;
+        if (LuzRadio == null) { var l = transform.GetComponentsInChildren<Light>(true).FirstOrDefault(x => x.name == "Luz do Radio"); if (l != null) LuzRadio = l; }
+        if (FocoRadio == null) { var f = transform.GetComponentsInChildren<Light>(true).FirstOrDefault(x => x.name == "Foco do Radio"); if (f != null) FocoRadio = f; }
+    }
+
+    // no jogo some no fim do quadro; no editor (montando a cena para salvar) some na hora
+    private static void Sumir(Object o) { if (Application.isPlaying) Destroy(o); else DestroyImmediate(o); }
     private void OnDestroy() { if (Instance == this) Instance = null; }
 
     private Vector3 P(Vector3 local)
@@ -96,7 +106,7 @@ public class AcampamentoDaBase : MonoBehaviour
         {
             string n = t.name;
             if (n == "Barraca" || n == "Radio da Base" || n == "Antena Quebrada" || n == "Mesa do Radio" || n.StartsWith("bonfire"))
-                Destroy(t.gameObject);
+                Sumir(t.gameObject);
         }
 
         // a fonte das peças (desligada; cada peça é copiada dela)
@@ -164,7 +174,7 @@ public class AcampamentoDaBase : MonoBehaviour
         foco.type = LightType.Spot; foco.spotAngle = 42f; foco.range = 8f; foco.intensity = 2.2f; foco.color = new Color(0.8f, 0.85f, 1f);
         FocoRadio = foco;
 
-        Destroy(f);
+        Sumir(f);
     }
 
     // a luzinha do rádio pisca devagar (a bateria no fim); a cena final apaga de vez
@@ -219,7 +229,7 @@ public class AcampamentoDaBase : MonoBehaviour
                 if (filho != null) DestroyImmediate(filho.gameObject);
             if (primeira == null) primeira = c.transform;
         }
-        if (primeira == null) { Destroy(grupo.gameObject); return null; }
+        if (primeira == null) { Sumir(grupo.gameObject); return null; }
 
         // em pé (o arquivo vem inclinado), no tamanho real, girado na base
         var b = Limites(grupo);
